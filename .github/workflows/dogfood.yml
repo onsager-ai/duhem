@@ -1,11 +1,9 @@
 # Dogfood — exercises `.github/actions/run` as the worked example for
 # the action surface. Spec: onsager-ai/duhem#36.
 #
-# The `wiring` job dry-runs a self-verification VD through the CLI
-# (parse / validate / resolve), then asserts the action's trust-boundary
-# path validation rejects absolute / escaping `verification-path`
-# values — the regression harness for the asymmetric-trust seam
-# (§11.2). No live product environment needed; required on every PR.
+# The `wiring` job dry-runs a self-verification VD through the CLI,
+# checks the composite action's outputs on a workspace manifest, and
+# verifies that the action rejects absolute and escaping paths (§11.2).
 #
 # Product verification suites are co-located and self-gated in their own
 # repositories. See `.github/actions/run/README.md`.
@@ -31,30 +29,6 @@ env:
 
 jobs:
   wiring:
-    # Smoke-tests the bits of the composite action that we can
-    # reliably exercise without a live Onsager environment:
-    #
-    # - Step 1: direct CLI `--dry-run` confirms the VD parses and
-    #   inputs resolve cleanly. Mirrors the action's own
-    #   parse/validate/resolve pipeline.
-    # - Step 2: action-invoked negative test for the trust-boundary
-    #   path validation — pointing the action at an absolute or
-    #   escaping `verification-path` must fail before `duhem run`
-    #   is invoked. This is the regression harness for the action's
-    #   first responsibility (asymmetric-trust seam, §11.2).
-    #
-    # An active smoke test of the action's HAPPY path (path-valid,
-    # CLI runs, json summary captured, outputs populated) would
-    # require a Chromium revision that pairs with the
-    # `playwright = "0.0.20"` Rust crate's bundled driver
-    # (`1.11.0-1620331022000`). `npx playwright install` floats to
-    # the current Chromium revision, which the bundled driver
-    # cannot drive — making any happy-path smoke test fail for
-    # reasons unrelated to the action's logic. That coverage lives
-    # in the gated `verdict` job below, which assumes a real
-    # Onsager environment and therefore a real browser launch is in
-    # scope. The longer-term fix is bumping the Rust `playwright`
-    # crate dependency.
     name: action wiring
     runs-on: ubuntu-latest
     steps:
@@ -78,6 +52,42 @@ jobs:
           ./target/release/duhem run \
             verifications/duhem-cli/duhem.yml \
             --dry-run
+
+      - name: Run a workspace manifest through the action
+        id: workspace-manifest
+        uses: ./.github/actions/run
+        env:
+          DUHEM_SERVER_URL: ""
+          DUHEM_SERVER_TOKEN: ""
+        with:
+          verification-source: workspace
+          verification-path: verifications/inherits-example/duhem.yml
+
+      - name: Assert manifest outputs address persisted evidence
+        env:
+          VERDICT: ${{ steps.workspace-manifest.outputs.verdict }}
+          RUN_ID: ${{ steps.workspace-manifest.outputs.run-id }}
+          STORE: ${{ steps.workspace-manifest.outputs.store }}
+        run: |
+          if [[ "$VERDICT" != pass || ! "$RUN_ID" =~ ^[0-7][0-9A-HJKMNP-TV-Z]{25}$ || ! -r "$STORE" ]]; then
+            echo "::error::expected a passing verdict, a run ULID and a readable evidence store"
+            exit 1
+          fi
+          count=$(sqlite3 -readonly "$STORE" "
+            SELECT COUNT(*)
+            FROM runs AS suite
+            JOIN runs AS leaf ON leaf.parent_run_id = suite.run_id
+            JOIN assertions ON assertions.run_id = leaf.run_id
+            WHERE suite.run_id = '$RUN_ID'
+              AND suite.verification LIKE '%verifications/inherits-example/duhem.yml'
+              AND leaf.verification LIKE '%verifications/inherits-example/reads-inherited/duhem.yml'
+              AND assertions.check_id = 'AC-1.1'
+              AND assertions.state = 'pass';
+          ")
+          if [[ "$count" != 2 ]]; then
+            echo "::error::expected two passing inherited-input assertions in the manifest run"
+            exit 1
+          fi
 
       # Trust-boundary negative test #1: an absolute
       # verification-path must be rejected by the action before

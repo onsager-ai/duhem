@@ -321,6 +321,10 @@ describe("run report tree", () => {
     const definition = screen.getByRole("tab", { name: "Definition" });
     expect(definition.getAttribute("aria-disabled")).toBe("true");
     expect(definition.getAttribute("tabindex")).toBe("0");
+    expect(screen.queryByRole("link", { name: "raw", exact: true })).toBeNull();
+    expect(
+      vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/definition")),
+    ).toBe(false);
   });
 
   it("shows an unavailable Definition on a direct link without requesting it", async () => {
@@ -328,6 +332,7 @@ describe("run report tree", () => {
     renderAt("/run/R1/definition");
 
     expect(await screen.findByText("No recorded Definition snapshot is available for this run.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "raw", exact: true })).toBeNull();
     expect(
       vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/definition")),
     ).toBe(false);

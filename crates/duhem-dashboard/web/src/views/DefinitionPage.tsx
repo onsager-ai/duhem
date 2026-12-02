@@ -8,6 +8,7 @@ import { useParams } from "react-router-dom";
 
 import { definitionUrl, fetchDefinition } from "../api";
 import { useScaffoldRun } from "./RunScaffold";
+
 export default function DefinitionPage() {
   const { runId = "" } = useParams();
   const run = useScaffoldRun();
@@ -30,12 +31,14 @@ function DefinitionView({ runId, available }: { runId: string; available: boolea
       <h2 className="mb-2 text-base font-semibold">
         Verification Definition <span className="muted">— recorded snapshot</span>
       </h2>
-      <p className="kv">
-        The VD source as it was when this run was judged.{" "}
-        <a href={definitionUrl(runId)} target="_blank" rel="noreferrer">
-          raw
-        </a>
-      </p>
+      {available && (
+        <p className="kv">
+          The VD source as it was when this run was judged.{" "}
+          <a href={definitionUrl(runId)} target="_blank" rel="noreferrer">
+            raw
+          </a>
+        </p>
+      )}
       {error ? (
         <p className="error">could not load definition: {error}</p>
       ) : !available ? (

@@ -83,7 +83,7 @@ async fn export_produces_a_self_contained_tree() {
 }
 
 #[tokio::test]
-async fn export_includes_only_recorded_definition_snapshots() {
+async fn export_includes_only_currently_recorded_definition_snapshots() {
     let (_tmp, rw, ro) = common::open_stores().await;
     let included_id = "01J0000000000000000000000D";
     let yaml = "verification: recorded-fixture\ncriteria: []\n";
@@ -117,29 +117,31 @@ async fn export_includes_only_recorded_definition_snapshots() {
     let out = tempfile::tempdir().unwrap();
     export(&EvidenceReader::new(ro), out.path()).await.unwrap();
 
-    let included_detail: Value = serde_json::from_slice(
-        &std::fs::read(out.path().join(format!("api/runs/{included_id}.json"))).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(included_detail["has_definition"], true);
+    let read_detail = |run_id: &str| -> Value {
+        let path = out.path().join(format!("api/runs/{run_id}.json"));
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    };
+    let definition_path = |run_id: &str| out.path().join(format!("api/runs/{run_id}/definition"));
+    assert_eq!(read_detail(included_id)["has_definition"], true);
     assert_eq!(
-        std::fs::read(
-            out.path()
-                .join(format!("api/runs/{included_id}/definition"))
-        )
-        .unwrap(),
+        std::fs::read(definition_path(included_id)).unwrap(),
         yaml.as_bytes()
     );
+    assert_eq!(read_detail(absent_id)["has_definition"], false);
+    assert!(!definition_path(absent_id).exists());
 
-    let absent_detail: Value = serde_json::from_slice(
-        &std::fs::read(out.path().join(format!("api/runs/{absent_id}.json"))).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(absent_detail["has_definition"], false);
-    assert!(
-        !out.path()
-            .join(format!("api/runs/{absent_id}/definition"))
-            .exists()
+    let unrelated = out.path().join(format!("api/runs/{included_id}/notes.txt"));
+    std::fs::write(&unrelated, "keep this file").unwrap();
+    let (_older_tmp, older_rw, older_ro) = common::open_stores().await;
+    common::write_passing_run(older_rw, included_id, "verifications/recorded-fixture.yml").await;
+    export(&EvidenceReader::new(older_ro), out.path())
+        .await
+        .unwrap();
+    assert_eq!(read_detail(included_id)["has_definition"], false);
+    assert!(!definition_path(included_id).exists());
+    assert_eq!(
+        std::fs::read_to_string(unrelated).unwrap(),
+        "keep this file"
     );
 }
 

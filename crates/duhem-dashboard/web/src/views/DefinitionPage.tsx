@@ -7,20 +7,23 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { definitionUrl, fetchDefinition } from "../api";
+import { useScaffoldRun } from "./RunScaffold";
 export default function DefinitionPage() {
   const { runId = "" } = useParams();
-  return <DefinitionView runId={runId} />;
+  const run = useScaffoldRun();
+  return <DefinitionView runId={runId} available={run.has_definition} />;
 }
 
-function DefinitionView({ runId }: { runId: string }) {
+function DefinitionView({ runId, available }: { runId: string; available: boolean }) {
   const [yaml, setYaml] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setYaml(null);
     setError(null);
+    if (!available) return;
     fetchDefinition(runId).then(setYaml, (e) => setError(String(e)));
-  }, [runId]);
+  }, [runId, available]);
 
   return (
     <div className="run-detail-surface">
@@ -35,6 +38,8 @@ function DefinitionView({ runId }: { runId: string }) {
       </p>
       {error ? (
         <p className="error">could not load definition: {error}</p>
+      ) : !available ? (
+        <p className="muted">No recorded Definition snapshot is available for this run.</p>
       ) : yaml === null ? (
         <p className="muted">Loading…</p>
       ) : (

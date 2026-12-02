@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright";
@@ -38,6 +38,7 @@ const diagnosticsDir = process.env.DIAGNOSTICS_DIR;
 const browser = await chromium.launch({ headless: true });
 let page;
 const browserErrors = [];
+const definitionRequests = [];
 try {
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -56,6 +57,11 @@ try {
   page.on("pageerror", (error) => {
     browserErrors.push({ type: "pageerror", message: error.message, stack: error.stack });
   });
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/runs/dashboard-fixture-run/definition")) {
+      definitionRequests.push(request.url());
+    }
+  });
   const fixtureRun = page.getByRole("heading", { name: "Passed dashboard-fixture #1", exact: true });
   const normalWidth = page.getByRole("button", { name: "Use full width", pressed: false });
   const wideWidth = page.getByRole("button", { name: "Use centered width", pressed: true });
@@ -71,6 +77,37 @@ try {
       return error.name;
     }
   }), "SecurityError");
+  await fixtureRun.waitFor();
+  assert.equal(
+    await page.evaluate(async () => {
+      const res = await fetch("api/runs/dashboard-fixture-run/definition");
+      return res.ok ? res.text() : `HTTP ${res.status}`;
+    }).then((yaml) => yaml.includes("verification: duhem-dashboard fixture run")),
+    true,
+    "the exported run should include its recorded Verification Definition",
+  );
+  await page.goto(`${indexUrl}?sandbox#/run/dashboard-fixture-run/definition`);
+  await page.getByTestId("vd-yaml").waitFor();
+  assert.equal(
+    browserErrors.some((error) => JSON.stringify(error).includes("definition")),
+    false,
+    "the sandboxed Definition view should not report a load error",
+  );
+  await page.goto(`${indexUrl}?sandbox${route}`);
+  await fixtureRun.waitFor();
+  const runDetailPath = join(root, "api/runs/dashboard-fixture-run.json");
+  const runDetail = JSON.parse(readFileSync(runDetailPath, "utf8"));
+  runDetail.has_definition = false;
+  writeFileSync(runDetailPath, JSON.stringify(runDetail));
+  unlinkSync(join(root, "api/runs/dashboard-fixture-run/definition"));
+  definitionRequests.length = 0;
+  browserErrors.length = 0;
+  await page.goto(`${indexUrl}?sandbox=without-definition#/run/dashboard-fixture-run/definition`);
+  await page.getByText("No recorded Definition snapshot is available for this run.").waitFor();
+  assert.deepEqual(definitionRequests, [], "an unavailable snapshot should not be requested");
+  assert.deepEqual(browserErrors, [], "the unavailable Definition view should not log an error");
+
+  await page.goto(`${indexUrl}?sandbox${route}`);
   await fixtureRun.waitFor();
   await normalWidth.waitFor();
   await dark.waitFor();

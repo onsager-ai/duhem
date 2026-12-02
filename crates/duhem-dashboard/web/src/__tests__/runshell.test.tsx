@@ -323,6 +323,16 @@ describe("run report tree", () => {
     expect(definition.getAttribute("tabindex")).toBe("0");
   });
 
+  it("shows an unavailable Definition on a direct link without requesting it", async () => {
+    stub({ ...RUN, has_definition: false });
+    renderAt("/run/R1/definition");
+
+    expect(await screen.findByText("No recorded Definition snapshot is available for this run.")).toBeTruthy();
+    expect(
+      vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/definition")),
+    ).toBe(false);
+  });
+
   it("makes an inconclusive criterion with no checks navigable", async () => {
     stub({
       ...RUN,

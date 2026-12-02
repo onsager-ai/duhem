@@ -122,6 +122,15 @@ async fn export_run(
         &format!("api/runs/{run_id}.json"),
         &serde_json::to_vec_pretty(&detail)?,
     )?;
+    if detail.has_definition
+        && let Some(definition) = reader.run_definition(run_id).await?
+    {
+        write_file(
+            out,
+            &format!("api/runs/{run_id}/definition"),
+            definition.as_bytes(),
+        )?;
+    }
 
     let trace = reader
         .raw_events_jsonl(run_id)

@@ -68,6 +68,8 @@ The `duhem` binary embeds the sidecar source, so `browser install` works whereve
 
 With `duhem` on your `PATH`, run these commands from an empty directory. The scaffold creates a Verification Definition with one HTTP check against `https://example.com`. The check needs network access and runs without Chromium. The [getting-started guide](docs/getting-started.md) shows how to adapt the check to your own app.
 
+For a first run without network access, see the [offline local check](docs/offline-first-run.md).
+
 ```sh
 duhem init ./verifications/sample --name sample
 duhem validate ./verifications/sample

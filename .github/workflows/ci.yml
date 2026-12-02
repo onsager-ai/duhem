@@ -14,6 +14,25 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
+  offline-quickstart:
+    name: offline quickstart (released CLI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # Install the last released CLI before entering a network namespace.
+      - name: Install pinned released CLI
+        run: npm install --global duhem@0.9.7
+
+      - name: Run documented check with networking disabled
+        run: |
+          work_dir="$(mktemp -d)"
+          sudo env "PATH=$PATH" unshare --net bash -lc 'cd "$1" && bash "$GITHUB_WORKSPACE/docs/offline-first-run.sh"' _ "$work_dir"
+
   verify:
     name: duhem run (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest

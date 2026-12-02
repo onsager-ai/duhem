@@ -75,6 +75,7 @@ jobs:
               - '.github/workflows/self-verify.yml'
             dashboard:
               - 'crates/duhem-dashboard/**'
+              - 'crates/duhem-actions/sidecar/dashboard-export-preferences.mjs'
               - 'verifications/duhem-dashboard/**'
               - '.github/workflows/self-verify.yml'
 
@@ -217,7 +218,12 @@ jobs:
           "$DUHEM_BIN" server --db "$RUNNER_TEMP/duhem-dashboard-vd-7878/duhem.db" \
             export --out "$export_dir"
           node crates/duhem-actions/sidecar/dashboard-export-preferences.mjs "$export_dir"
-          verifications/duhem-dashboard/scripts/down.sh
+
+      - name: Stop dashboard regression fixture
+        if: ${{ always() }}
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: verifications/duhem-dashboard/scripts/down.sh
 
   eval-task-example:
     name: eval task example and Harbor adapter

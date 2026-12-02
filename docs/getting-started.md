@@ -137,6 +137,11 @@ visual, browser-driven variant instead? `duhem init … --kind ui`.)
 
 ## 3. Validate and run it
 
+The scaffold below checks `https://example.com`, so it needs network access.
+For a first verdict without a checkout or network, install a released CLI and
+follow the [offline local check](./offline-first-run.md). It uses `cli/invoke`
+to inspect a real local process and demonstrates a failing assertion.
+
 ```bash
 duhem validate ./verifications/hello      # structural check — fast, offline
 duhem run      ./verifications/hello       # execute end-to-end, print a verdict

@@ -75,6 +75,7 @@ jobs:
               - '.github/workflows/self-verify.yml'
             dashboard:
               - 'crates/duhem-dashboard/**'
+              - 'crates/duhem-actions/sidecar/dashboard-export-preferences.mjs'
               - 'verifications/duhem-dashboard/**'
               - '.github/workflows/self-verify.yml'
 
@@ -203,9 +204,37 @@ jobs:
       - name: Run duhem-dashboard regression VD
         env:
           DUHEM_BIN: ${{ github.workspace }}/target/release/duhem
+          TMPDIR: ${{ runner.temp }}
         run: |
           ./target/release/duhem run verifications/duhem-dashboard \
-            --db .duhem/duhem.db
+            --db .duhem/duhem.db --keep-env
+
+      - name: Export and browser-check dashboard preferences
+        id: dashboard-browser-test
+        env:
+          DUHEM_BIN: ${{ github.workspace }}/target/release/duhem
+          TMPDIR: ${{ runner.temp }}
+          DIAGNOSTICS_DIR: ${{ runner.temp }}/dashboard-export-browser-diagnostics
+        run: |
+          export_dir="$RUNNER_TEMP/dashboard-export"
+          "$DUHEM_BIN" server --db "$RUNNER_TEMP/duhem-dashboard-vd-7878/duhem.db" \
+            export --out "$export_dir"
+          node crates/duhem-actions/sidecar/dashboard-export-preferences.mjs "$export_dir"
+
+      - name: Upload dashboard browser failure diagnostics
+        if: ${{ failure() && steps.dashboard-browser-test.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-export-browser-diagnostics
+          path: ${{ runner.temp }}/dashboard-export-browser-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Stop dashboard regression fixture
+        if: ${{ always() }}
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: verifications/duhem-dashboard/scripts/down.sh
 
   eval-task-example:
     name: eval task example and Harbor adapter

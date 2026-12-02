@@ -56,7 +56,7 @@ try {
   page.on("pageerror", (error) => {
     browserErrors.push({ type: "pageerror", message: error.message, stack: error.stack });
   });
-  const fixtureRun = page.getByRole("heading", { name: /pass.*duhem-dashboard fixture run/i });
+  const fixtureRun = page.getByRole("heading", { name: "Passed dashboard-fixture #1", exact: true });
   const normalWidth = page.getByRole("button", { name: "Use full width", pressed: false });
   const wideWidth = page.getByRole("button", { name: "Use centered width", pressed: true });
   const dark = page.locator("html.dark");

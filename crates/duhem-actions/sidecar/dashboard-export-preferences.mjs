@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright";
@@ -34,16 +34,27 @@ const server = createServer((req, res) => {
 });
 
 const route = "#/run/dashboard-fixture-run";
+const diagnosticsDir = process.env.DIAGNOSTICS_DIR;
 const browser = await chromium.launch({ headless: true });
+let page;
+const browserErrors = [];
 try {
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
   });
   const indexUrl = `http://127.0.0.1:${server.address().port}${mount}index.html`;
-  const page = await browser.newPage({
+  page = await browser.newPage({
     viewport: { width: 1280, height: 900 },
     colorScheme: "dark",
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      browserErrors.push({ type: "console", text: message.text(), location: message.location() });
+    }
+  });
+  page.on("pageerror", (error) => {
+    browserErrors.push({ type: "pageerror", message: error.message, stack: error.stack });
   });
   const fixtureRun = page.getByRole("heading", { name: /pass.*duhem-dashboard fixture run/i });
   const normalWidth = page.getByRole("button", { name: "Use full width", pressed: false });
@@ -78,6 +89,27 @@ try {
   await fixtureRun.waitFor();
   await wideWidth.waitFor();
   await dark.waitFor();
+} catch (error) {
+  if (diagnosticsDir && page) {
+    try {
+      mkdirSync(diagnosticsDir, { recursive: true });
+      const captures = [
+        ["page.png", () => page.screenshot({ path: join(diagnosticsDir, "page.png"), fullPage: true })],
+        ["page.html", async () => writeFileSync(join(diagnosticsDir, "page.html"), await page.content())],
+        ["browser-errors.json", () => writeFileSync(join(diagnosticsDir, "browser-errors.json"), JSON.stringify(browserErrors, null, 2))],
+      ];
+      for (const [name, capture] of captures) {
+        try {
+          await capture();
+        } catch (captureError) {
+          console.error(`Failed to capture ${name}: ${captureError.message}`);
+        }
+      }
+    } catch (captureError) {
+      console.error(`Failed to prepare browser diagnostics: ${captureError.message}`);
+    }
+  }
+  throw error;
 } finally {
   try {
     await browser.close();

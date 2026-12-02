@@ -13,7 +13,7 @@ const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css
 const server = createServer((req, res) => {
   if (req.url === "/sandbox") {
     res.writeHead(200, { "content-type": "text/html" });
-    res.end('<iframe title="export" sandbox="allow-scripts" src="/export/"></iframe>');
+    res.end('<iframe title="export" sandbox="allow-scripts" src="/export/#/run/dashboard-fixture-run"></iframe>');
     return;
   }
   const rel = normalize(decodeURIComponent((req.url ?? "/").replace(/^\/export\/?/, ""))).replace(/^\.\.(\/|\\)/, "");
@@ -41,7 +41,7 @@ try {
   await assert.doesNotReject(() => frame.getByRole("button", { name: "Use full width" }).waitFor());
   await assert.doesNotReject(() => frame.getByRole("button", { name: "Toggle theme (current: light)" }).waitFor());
 
-  await page.goto(`${base}/export/`);
+  await page.goto(`${base}/export/#/run/dashboard-fixture-run`);
   await page.getByText("dashboard-fixture-run").waitFor();
   await page.getByRole("button", { name: "Use full width" }).click();
   await page.getByRole("button", { name: "Toggle theme" }).click();

@@ -31,7 +31,7 @@ jobs:
       - name: Run documented check with networking disabled
         run: |
           work_dir="$(mktemp -d)"
-          sudo env "PATH=$PATH" unshare --net bash -lc 'cd "$1" && bash "$GITHUB_WORKSPACE/docs/offline-first-run.sh"' _ "$work_dir"
+          sudo env "PATH=$PATH" unshare --net bash -lc 'cd "$1" && bash "$2"' _ "$work_dir" "$GITHUB_WORKSPACE/docs/offline-first-run.sh"
 
   verify:
     name: duhem run (${{ matrix.shard }}/2)

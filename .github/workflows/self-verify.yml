@@ -203,9 +203,21 @@ jobs:
       - name: Run duhem-dashboard regression VD
         env:
           DUHEM_BIN: ${{ github.workspace }}/target/release/duhem
+          TMPDIR: ${{ runner.temp }}
         run: |
           ./target/release/duhem run verifications/duhem-dashboard \
-            --db .duhem/duhem.db
+            --db .duhem/duhem.db --keep-env
+
+      - name: Export and browser-check dashboard preferences
+        env:
+          DUHEM_BIN: ${{ github.workspace }}/target/release/duhem
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          export_dir="$RUNNER_TEMP/dashboard-export"
+          "$DUHEM_BIN" server --db "$RUNNER_TEMP/duhem-dashboard-vd-7878/duhem.db" \
+            export --out "$export_dir"
+          node crates/duhem-actions/sidecar/dashboard-export-preferences.mjs "$export_dir"
+          verifications/duhem-dashboard/scripts/down.sh
 
   eval-task-example:
     name: eval task example and Harbor adapter

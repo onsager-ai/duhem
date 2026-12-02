@@ -10,8 +10,13 @@ export type WidthMode = "normal" | "wide";
 const STORAGE_KEY = "duhem-width";
 
 function readStored(): WidthMode {
-  if (typeof localStorage === "undefined") return "normal";
-  return localStorage.getItem(STORAGE_KEY) === "wide" ? "wide" : "normal";
+  try {
+    if (typeof localStorage === "undefined") return "normal";
+    return localStorage.getItem(STORAGE_KEY) === "wide" ? "wide" : "normal";
+  } catch {
+    /* opaque origin / storage disabled — use the centered default */
+    return "normal";
+  }
 }
 
 export function useWidthMode() {

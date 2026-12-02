@@ -33,9 +33,14 @@ function systemPref(): Resolved {
 }
 
 function readStored(): Theme {
-  if (typeof localStorage === "undefined") return "system";
-  const v = localStorage.getItem(STORAGE_KEY);
-  return v === "light" || v === "dark" || v === "system" ? v : "system";
+  try {
+    if (typeof localStorage === "undefined") return "system";
+    const v = localStorage.getItem(STORAGE_KEY);
+    return v === "light" || v === "dark" || v === "system" ? v : "system";
+  } catch {
+    /* opaque origin / storage disabled — use the system preference */
+    return "system";
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

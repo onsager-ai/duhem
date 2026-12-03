@@ -241,6 +241,7 @@ runs:
       working-directory: ${{ steps.vroot.outputs.root }}
       env:
         DUHEM_BIN: ${{ steps.src.outputs.src }}/target/release/duhem
+        STORE_DB: .duhem/duhem.db
         VERIFICATION_PATH: ${{ inputs.verification-path }}
         VD_INPUTS: ${{ inputs.inputs }}
         REPORTER: ${{ inputs.reporter }}
@@ -282,7 +283,7 @@ runs:
         # is predictable and the runner's home stays untouched.
         "$DUHEM_BIN" run "$VERIFICATION_PATH" \
           --reporter "$REPORTER" \
-          --db .duhem/duhem.db \
+          --db "$STORE_DB" \
           "${ARGS[@]}" \
           | tee "$OUT_FILE"
         RC=${PIPESTATUS[0]}
@@ -299,6 +300,10 @@ runs:
             VERDICT="$(printf '%s' "$SUMMARY" | jq -r '.verdict // ""')"
             STORE="$(printf '%s' "$SUMMARY" | jq -r '.store // ""')"
             RUN_ID="$(printf '%s' "$SUMMARY" | jq -r '.run_id // ""')"
+            # Manifest summaries carry the parent run ID but no top-level store.
+            if [ -z "$STORE" ] && [ -n "$RUN_ID" ]; then
+              STORE="$PWD/$STORE_DB"
+            fi
           else
             # Reached when the CLI errored before the reporter ran
             # (e.g. browser launch failure, validation error). The

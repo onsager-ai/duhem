@@ -24,7 +24,7 @@ Reference the action by a [Duhem release tag](https://github.com/onsager-ai/duhe
 | Name           | Description |
 |----------------|-------------|
 | `verdict` | `pass` / `fail` / `inconclusive:<cause>` as emitted by `duhem run --reporter json`. Empty when the CLI failed before producing a summary (e.g. browser launch failure). |
-| `store`   | Path on the runner to the evidence store (SQLite DB) the run was recorded into (`.duhem/duhem.db` inside the Duhem checkout). Empty when no summary was produced. |
+| `store`   | Path on the runner to the evidence store (SQLite DB) the run was recorded into (`.duhem/duhem.db` in the root selected by `verification-source`). Empty when no summary was produced. |
 | `run-id`  | The run's ULID inside the store. Empty when no summary was produced. |
 
 ## Exit code contract

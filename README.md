@@ -21,7 +21,7 @@ Duhem is a free, open-source release gate under the [Apache-2.0 license](LICENSE
 
 ## Try the HTTP-only demo
 
-This reproduction serves HTTP 200 from both `/health` and `/`. In the broken build, `/` serves the nginx welcome page. Duhem fails the assertion for the page title, then passes when the same check sees the fixed page.
+Both `/health` and `/` return HTTP 200 and JSON. When the fixture is broken, `/health` still reports `"healthy"` and `/` returns `"Welcome to nginx!"` in its `title` field. Duhem fails the title assertion, then passes when the same check sees `"Acme Dashboard"`.
 
 Run it with Node.js 18+, Git, Bash and `curl` on your PATH. The demo needs no browser.
 
@@ -35,7 +35,7 @@ cd duhem/demo/self-masking
 See the [demo README](demo/self-masking/README.md) for the expected output and the Verification Definition that drives it.
 
 <p align="center">
-  <img src="demo/self-masking/demo.gif" alt="Terminal recording: /health returns healthy, but 'duhem run' fails because the web front serves the wrong page; after the fix, 'duhem run' passes." width="600">
+  <img src="demo/self-masking/demo.gif" alt="Terminal recording: /health returns healthy, but 'duhem run' fails because the JSON response from / has the wrong title; after the fix, 'duhem run' passes." width="600">
 </p>
 
 ## Install

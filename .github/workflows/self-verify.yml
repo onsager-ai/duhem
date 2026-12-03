@@ -217,8 +217,9 @@ jobs:
           DIAGNOSTICS_DIR: ${{ runner.temp }}/dashboard-export-browser-diagnostics
         run: |
           export_dir="$RUNNER_TEMP/dashboard-export"
-          "$DUHEM_BIN" server --db "$RUNNER_TEMP/duhem-dashboard-vd-7878/duhem.db" \
-            export --out "$export_dir"
+          db="$RUNNER_TEMP/duhem-dashboard-vd-7878/duhem.db"
+          cargo run --release -p duhem-dashboard --example write_legacy_dashboard_run -- "$db"
+          "$DUHEM_BIN" server --db "$db" export --out "$export_dir"
           node crates/duhem-actions/sidecar/dashboard-export-preferences.mjs "$export_dir"
 
       - name: Upload dashboard browser failure diagnostics

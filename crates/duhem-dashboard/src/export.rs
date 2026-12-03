@@ -117,6 +117,24 @@ async fn export_run(
             &serde_json::to_vec_pretty(&failure)?,
         )?;
     }
+    let definition = if detail.has_definition {
+        reader.run_definition(run_id).await?
+    } else {
+        None
+    };
+    detail.has_definition = definition.is_some();
+    let definition_rel = format!("api/runs/{run_id}/definition");
+    if let Some(definition) = definition {
+        write_file(out, &definition_rel, definition.as_bytes())?;
+    } else {
+        // Re-export may reuse a directory that held a snapshot for this run.
+        let path = export_path(out, &definition_rel)?;
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err).with_context(|| format!("remove {}", path.display())),
+        }
+    }
     write_file(
         out,
         &format!("api/runs/{run_id}.json"),
@@ -211,12 +229,12 @@ fn all_run_ids(list: &[RunsListEntry]) -> Vec<String> {
     ids
 }
 
-/// Write `rel` under `out`, refusing any path that could escape the
+/// Resolve `rel` under `out`, refusing any path that could escape the
 /// export root. Several `rel` segments are evidence-derived strings
 /// (run dir names, criterion / check ids from the trace), so a
 /// malicious or corrupted trace must not be able to smuggle `..`,
 /// an absolute path, or a drive prefix into a write location.
-fn write_file(out: &Path, rel: &str, bytes: &[u8]) -> anyhow::Result<()> {
+fn export_path(out: &Path, rel: &str) -> anyhow::Result<std::path::PathBuf> {
     let rel_path = Path::new(rel);
     let escapes = rel_path
         .components()
@@ -224,7 +242,11 @@ fn write_file(out: &Path, rel: &str, bytes: &[u8]) -> anyhow::Result<()> {
     if escapes || rel.is_empty() {
         anyhow::bail!("refusing to export path {rel:?}: it would escape the output directory");
     }
-    let path = out.join(rel_path);
+    Ok(out.join(rel_path))
+}
+
+fn write_file(out: &Path, rel: &str, bytes: &[u8]) -> anyhow::Result<()> {
+    let path = export_path(out, rel)?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright";
@@ -34,10 +34,16 @@ const server = createServer((req, res) => {
 });
 
 const route = "#/run/dashboard-fixture-run";
+const legacyRoute = "#/run/dashboard-legacy-run";
+const fixtureDefinitionPath = "/api/runs/dashboard-fixture-run/definition";
+const legacyDefinitionPath = "/api/runs/dashboard-legacy-run/definition";
+const isDefinitionUrl = (url) => /\/api\/runs\/[^/]+\/definition$/.test(new URL(url).pathname);
 const diagnosticsDir = process.env.DIAGNOSTICS_DIR;
 const browser = await chromium.launch({ headless: true });
 let page;
 const browserErrors = [];
+const legacyDefinitionRequests = [];
+const failedDefinitions = [];
 try {
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -56,13 +62,32 @@ try {
   page.on("pageerror", (error) => {
     browserErrors.push({ type: "pageerror", message: error.message, stack: error.stack });
   });
+  page.on("request", (request) => {
+    if (request.url().endsWith(legacyDefinitionPath)) {
+      legacyDefinitionRequests.push(request.url());
+    }
+  });
+  page.on("requestfailed", (request) => {
+    if (isDefinitionUrl(request.url())) {
+      failedDefinitions.push({ url: request.url(), error: request.failure()?.errorText });
+    }
+  });
+  page.on("response", (response) => {
+    if (isDefinitionUrl(response.url()) && response.status() >= 400) {
+      failedDefinitions.push({ url: response.url(), status: response.status() });
+    }
+  });
   const fixtureRun = page.getByRole("heading", { name: "Passed dashboard-fixture #1", exact: true });
   const normalWidth = page.getByRole("button", { name: "Use full width", pressed: false });
   const wideWidth = page.getByRole("button", { name: "Use centered width", pressed: true });
   const dark = page.locator("html.dark");
 
-  const sandboxed = await page.goto(`${indexUrl}?sandbox${route}`);
+  const [summaryDefinition, sandboxed] = await Promise.all([
+    page.waitForEvent("requestfinished", (request) => request.url().endsWith(fixtureDefinitionPath)),
+    page.goto(`${indexUrl}?sandbox${route}`),
+  ]);
   assert.equal(sandboxed?.status(), 200);
+  assert.equal((await summaryDefinition.response())?.status(), 200);
   assert.equal(await page.evaluate(() => {
     try {
       // Probe the native getter itself, before calling any Storage method.
@@ -71,6 +96,33 @@ try {
       return error.name;
     }
   }), "SecurityError");
+  await fixtureRun.waitFor();
+  await page.getByTestId("run-summary").waitFor();
+
+  const tracePath = join(root, "api/runs/dashboard-fixture-run/trace.jsonl");
+  const [firstEvent] = readFileSync(tracePath, "utf8").split("\n", 1);
+  const recorded = JSON.parse(firstEvent);
+  assert.equal(recorded.kind, "run_started");
+  assert.match(recorded.definition, /^verification: duhem-dashboard fixture run$/m);
+
+  await page.goto(`${indexUrl}?sandbox=definition${route}/definition`);
+  const renderedYaml = page.getByTestId("vd-yaml");
+  await renderedYaml.waitFor();
+  assert.equal(await renderedYaml.textContent(), recorded.definition);
+  const raw = page.getByRole("link", { name: "raw", exact: true });
+  assert.equal(await raw.getAttribute("href"), fixtureDefinitionPath.slice(1));
+
+  await page.goto(`${indexUrl}?sandbox${legacyRoute}`);
+  await page.getByTestId("run-summary").waitFor();
+  const definitionTab = page.getByRole("tab", { name: "Definition", exact: true });
+  assert.equal(await definitionTab.getAttribute("aria-disabled"), "true");
+  assert.equal(await raw.count(), 0);
+
+  await page.goto(`${indexUrl}?sandbox=definition${legacyRoute}/definition`);
+  await page.getByText("No recorded Definition snapshot is available for this run.").waitFor();
+  assert.equal(await raw.count(), 0);
+
+  await page.goto(`${indexUrl}?sandbox${route}`);
   await fixtureRun.waitFor();
   await normalWidth.waitFor();
   await dark.waitFor();
@@ -89,6 +141,8 @@ try {
   await fixtureRun.waitFor();
   await wideWidth.waitFor();
   await dark.waitFor();
+  assert.deepEqual(legacyDefinitionRequests, [], "neither legacy view should request a Definition");
+  assert.deepEqual(failedDefinitions, [], "Definition requests should succeed on both routes");
 } catch (error) {
   if (diagnosticsDir && page) {
     try {

@@ -200,11 +200,11 @@ describe("run report tree", () => {
   it("keeps run tabs with the sticky verdict header", async () => {
     stub();
     const { container } = renderAt("/run/R1");
-    await screen.findByRole("link", { name: "Results" });
+    await screen.findByRole("tab", { name: "Results" });
     const header = container.querySelector(".run-workspace-header");
     expect(header?.classList.contains("sticky")).toBe(true);
     expect(header?.contains(screen.getByTestId("verdict-band"))).toBe(true);
-    expect(header?.contains(screen.getByRole("link", { name: "Results" }))).toBe(true);
+    expect(header?.contains(screen.getByRole("tab", { name: "Results" }))).toBe(true);
   });
 
   it("renders the run verdict inside a heading", async () => {

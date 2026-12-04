@@ -59,7 +59,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", resolved === "dark");
-    root.style.colorScheme = resolved;
+    root.dataset.theme = resolved;
   }, [resolved]);
 
   const setTheme = useCallback((next: Theme) => {

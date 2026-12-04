@@ -4,16 +4,7 @@ import { cn } from "@/lib/utils";
 import { BrandMark } from "./BrandMark";
 import { NAV } from "./nav";
 
-// The navigation sidebar body. Used both as the fixed desktop rail and
-// inside the mobile Sheet. `brandHeading` is true only for the desktop
-// rail so there is exactly one <h1>Duhem</h1> visible per viewport.
-export function AppSidebar({
-  brandHeading = false,
-  onNavigate,
-}: {
-  brandHeading?: boolean;
-  onNavigate?: () => void;
-}) {
+export function AppSidebar({ onNavigate }: { onNavigate: () => void }) {
   // Active state is derived from the item's own `match` predicate, not a
   // `to`-prefix — so `/run/:id` and `/run/:id/check/...` keep "Runs" lit
   // even though the nav target is `/runs` (plural). See nav.ts.
@@ -21,7 +12,7 @@ export function AppSidebar({
   return (
     <div className="flex h-full w-60 flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-14 items-center border-b px-4">
-        <BrandMark asHeading={brandHeading} onClick={onNavigate} />
+        <BrandMark onClick={onNavigate} />
       </div>
 
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">
@@ -34,7 +25,7 @@ export function AppSidebar({
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                "flex items-center gap-3 rounded-md min-h-11 px-3 py-2 text-[0.9375rem] font-medium transition-colors",
                 active
                   ? "bg-sidebar-accent text-sidebar-accent-foreground [&>svg]:text-brand"
                   : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",

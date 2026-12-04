@@ -195,6 +195,7 @@ function TreeGroup({
   activePair,
   activeCriterion,
   activeStep,
+  summarySelection,
   collapsed,
   onToggle,
 }: {
@@ -205,6 +206,7 @@ function TreeGroup({
   activePair?: string;
   activeCriterion?: string;
   activeStep?: string;
+  summarySelection: boolean;
   collapsed: boolean;
   onToggle: () => void;
 }) {
@@ -229,7 +231,7 @@ function TreeGroup({
     const pair = criterion.checks.find(
       (check) => activePair === `${criterion.id}::${check.id}`,
     );
-    if (!pair) {
+    if (!pair || summarySelection) {
       setActiveCheck(null);
       return;
     }
@@ -241,13 +243,13 @@ function TreeGroup({
     return () => {
       live = false;
     };
-  }, [activePair, criterion.checks, criterion.id, runId]);
+  }, [activePair, criterion.checks, criterion.id, runId, summarySelection]);
   const label = (
     <>
       <span className="min-w-0 flex-1">
         <span className="block truncate">{criterion.id}</span>
         {critDesc && (
-          <span className="block truncate text-xs font-normal text-muted-foreground">
+          <span className="block break-words text-[0.9375rem] font-normal text-muted-foreground">
             {critDesc}
           </span>
         )}
@@ -260,7 +262,7 @@ function TreeGroup({
     </>
   );
   return (
-    <div className="md:-mb-14" data-filter-context={contextOnly ? "true" : undefined}>
+    <div className={summarySelection ? undefined : "md:-mb-14"} data-filter-context={contextOnly ? "true" : undefined}>
       <div
         className="criterion-tree-parent flex min-w-0 items-start gap-0.5 md:sticky md:top-0 md:z-10 md:bg-background/95 md:backdrop-blur"
         data-testid="criterion-parent"
@@ -394,7 +396,9 @@ function TreeGroup({
             return (
               <div key={chk.id}>
               <Link
-                to={checkHref(runId, criterion.id, chk.id)}
+                to={summarySelection
+                  ? { search: new URLSearchParams({ check: `${criterion.id}::${chk.id}` }).toString() }
+                  : checkHref(runId, criterion.id, chk.id)}
                 // The accessible name must be exactly the check id — the
                 // self-verification VD locates `role: link, name: <id>`.
                 aria-label={chk.id}
@@ -410,7 +414,7 @@ function TreeGroup({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{chk.id}</span>
                   {chkDesc && (
-                    <span className="block truncate text-xs text-muted-foreground/80">
+                    <span className="block break-words text-[0.9375rem] text-muted-foreground">
                       {chkDesc}
                     </span>
                   )}
@@ -493,12 +497,14 @@ export function RunTree({
   activePair,
   activeCriterion,
   activeStep,
+  summarySelection = false,
 }: {
   run: RunDetail;
   activeLifecycle?: string;
   activePair?: string;
   activeCriterion?: string;
   activeStep?: string;
+  summarySelection?: boolean;
 }) {
   const [activeStatuses, setActiveStatuses] = useState<Set<SuiteStatus>>(
     () => new Set(),
@@ -625,6 +631,7 @@ export function RunTree({
             activePair={activePair}
             activeCriterion={activeCriterion}
             activeStep={activeStep}
+            summarySelection={summarySelection}
             collapsed={collapsed.has(group.criterion.id)}
             onToggle={() => toggleGroup(group.criterion.id)}
           />
@@ -671,7 +678,7 @@ function RunTabs({ run, active }: { run: RunDetail; active: RunTab }) {
   return (
     <nav
       aria-label="run detail views"
-      className="run-tabs flex min-w-0 gap-5"
+      className="run-tabs flex min-w-0 flex-wrap gap-x-4"
       role="tablist"
     >
       {tabs.map((tab) => {
@@ -685,7 +692,7 @@ function RunTabs({ run, active }: { run: RunDetail; active: RunTab }) {
             aria-selected={selected}
             aria-current={selected ? "page" : undefined}
             className={cn(
-              "relative inline-flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 px-0.5 text-sm font-medium transition-colors",
+              "relative inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-0.5 text-sm font-medium transition-colors",
               selected
                 ? "border-foreground text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground",
@@ -701,7 +708,7 @@ function RunTabs({ run, active }: { run: RunDetail; active: RunTab }) {
             aria-selected="false"
             aria-disabled="true"
             tabIndex={0}
-            className="inline-flex h-9 items-center gap-1.5 border-b-2 border-transparent px-0.5 text-sm text-muted-foreground/50"
+            className="inline-flex min-h-11 items-center gap-1.5 border-b-2 border-transparent px-0.5 text-sm text-muted-foreground/50"
           >
             <Icon className="size-3.5" aria-hidden="true" />
             {tab.label}
@@ -792,16 +799,17 @@ function useFirstFailure(run: RunDetail): BandFailure | null {
 export function VerdictBand({
   run,
   connection,
+  showFirstFailure = true,
 }: {
   run: RunDetail;
   connection: ConnectionState;
+  showFirstFailure?: boolean;
 }) {
   const { word, tone } = verdictWord(run.verdict, run.status);
   const cause =
     run.status !== "running" && run.verdict?.startsWith("inconclusive:")
       ? run.verdict.slice("inconclusive:".length)
       : null;
-  const first = useFirstFailure(run);
   const finished =
     run.status === "running"
       ? null
@@ -816,7 +824,7 @@ export function VerdictBand({
         <VerdictMark verdict={run.verdict} status={run.status} className="size-5 shrink-0" />
         {/* The verdict word stays inside this heading: the
             self-verification VD locates `{role: heading, text: pass}`. */}
-        <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-base font-semibold tracking-tight">
+        <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xl font-semibold tracking-tight">
           <span data-testid="verdict-word" data-tone={tone} className={TONE_TEXT[tone]}>
             {word}
           </span>
@@ -825,7 +833,7 @@ export function VerdictBand({
               {cause}
             </span>
           )}
-          <span className="min-w-0 truncate text-sm font-medium text-foreground">
+          <span className="min-w-0 break-all text-xl font-medium text-foreground">
             {run.verification}
           </span>
           <span
@@ -866,6 +874,15 @@ export function VerdictBand({
           <span className="text-xs text-muted-foreground">{connection}</span>
         )}
       </div>
+      {showFirstFailure && <FirstFailureLink run={run} />}
+    </div>
+  );
+}
+
+export function FirstFailureLink({ run }: { run: RunDetail }) {
+  const first = useFirstFailure(run);
+  return (
+    <>
       {first?.kind === "check" && (
         <Link
           to={checkHref(first.runId, first.criterionId, first.checkId)}
@@ -877,20 +894,27 @@ export function VerdictBand({
           // detail is in `title`.
           aria-label="First failure"
           title={first.failure?.full}
-          className="block min-w-0 truncate rounded-sm text-sm hover:underline"
+          className="block min-w-0 break-words rounded-sm text-[0.9375rem] hover:underline"
         >
           <span className="text-muted-foreground">First failure</span>{" "}
           <span className="font-mono font-medium text-foreground">{first.checkId}</span>
           {first.failure?.expected !== undefined ? (
             <>
-              {" "}<span className="text-muted-foreground">expected</span>{" "}
-              <code data-testid="first-failure-expected" className="font-mono text-foreground">
-                {first.failure.expected}
-              </code>{" "}
-              <span className="text-muted-foreground">observed</span>{" "}
-              <code data-testid="first-failure-observed" className="font-mono text-fail">
-                {first.failure.observed}
-              </code>
+              {" "}
+              <span className="first-failure-values">
+                <span className="first-failure-value">
+                  <span className="text-muted-foreground">expected</span>{" "}
+                  <code data-testid="first-failure-expected" className="font-mono text-foreground">
+                    {first.failure.expected}
+                  </code>
+                </span>{" "}
+                <span className="first-failure-value">
+                  <span className="text-muted-foreground">observed</span>{" "}
+                  <code data-testid="first-failure-observed" className="font-mono text-fail">
+                    {first.failure.observed}
+                  </code>
+                </span>
+              </span>
             </>
           ) : first.failure?.reason !== undefined ? (
             <>
@@ -907,7 +931,7 @@ export function VerdictBand({
           data-testid="first-failure"
           aria-label="First failure"
           title={first.detail}
-          className="block min-w-0 truncate rounded-sm text-sm hover:underline"
+          className="block min-w-0 break-words rounded-sm text-[0.9375rem] hover:underline"
         >
           <span className="text-muted-foreground">First failure</span>{" "}
           <span className="font-mono font-medium text-foreground">{first.label}</span>
@@ -920,7 +944,7 @@ export function VerdictBand({
           )}
         </Link>
       )}
-    </div>
+    </>
   );
 }
 
@@ -994,12 +1018,12 @@ export function RunScaffold({ runId }: { runId: string }) {
   const railShown = !railWidth.hidden;
   return (
     <DefinitionProvider runId={runId} enabled={run.has_definition}>
-      <div ref={workspaceRef} className="run-workspace -my-6 min-w-0 max-w-full md:-my-8">
+      <div ref={workspaceRef} className="run-workspace min-w-0 max-w-full">
         <header
           ref={headerRef}
-          className="run-workspace-header sticky top-14 z-30 -mx-4 mb-2 border-b bg-background/95 px-4 pt-2 backdrop-blur md:-mx-8 md:px-8"
+          className="run-workspace-header sticky top-14 z-30 mb-4 border-b bg-background pt-2"
         >
-          <VerdictBand run={run} connection={connection} />
+          <VerdictBand run={run} connection={connection} showFirstFailure={active !== "summary"} />
           {run.error && (
             <p role="alert" className="my-1 break-words text-sm text-destructive">
               {run.error}
@@ -1044,7 +1068,7 @@ export function RunScaffold({ runId }: { runId: string }) {
             <aside
               id="run-results-rail"
               hidden={!railShown}
-              className="min-w-0 max-w-full border-b md:grid md:max-h-[calc(100vh_-_99px_-_var(--run-header-h,69px))] md:grid-rows-[auto_minmax(0,1fr)] md:border-b-0"
+              className="min-w-0 max-w-full rounded-xl border bg-card px-3 pt-2 md:grid md:max-h-[calc(100vh_-_99px_-_var(--run-header-h,69px))] md:grid-rows-[auto_minmax(0,1fr)]"
             >
               <RunTree
                 run={run}

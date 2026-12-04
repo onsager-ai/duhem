@@ -25,7 +25,7 @@ export function BrandMark({
     <Link
       to="/"
       onClick={onClick}
-      className={cn("flex items-center gap-2 text-foreground", className)}
+      className={cn("flex items-center min-h-11 gap-2 font-[Inter_Variable,system-ui,sans-serif] text-(--onsager-mark)", className)}
     >
       <DuhemMark className="size-6 shrink-0" />
       {asHeading ? (

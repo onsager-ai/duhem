@@ -86,8 +86,9 @@ export function Breadcrumbs() {
   const runId = pathname.match(/^\/run\/([^/]+)/)?.[1];
   const detail = useRunBreadcrumbDetail(runId ? decodeURIComponent(runId) : "");
   const crumbs = crumbsFor(pathname, runs, detail);
+  if (crumbs.length === 1) return null;
   return (
-    <Breadcrumb>
+    <Breadcrumb className="mb-3">
       <BreadcrumbList>
         {crumbs.map((crumb, i) => {
           const last = i === crumbs.length - 1;

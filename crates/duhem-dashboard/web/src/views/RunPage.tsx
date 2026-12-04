@@ -7,7 +7,7 @@ import { ClaimScopeNotice } from "../components/ClaimScopeNotice";
 // pane reads the run from the `/run/:runId` layout route (#694).
 
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   fetchFailure,
   traceUrl,
@@ -17,7 +17,8 @@ import {
 } from "../api";
 import { lifecycleFailure, lifecycleHref, lifecycleScopePath } from "../lifecycle";
 import { formatDuration, formatStartedAt } from "../ui";
-import { useScaffoldRun } from "./RunScaffold";
+import { FirstFailureLink, RunTree, useScaffoldRun } from "./RunScaffold";
+import { RecordedOutcomes, SummaryCheckEvidence, summaryCheck } from "./RunSummaryEvidence";
 import { NativeFailures, NativeRuns } from "./NativeRuns";
 import { Shards } from "./Shards";
 
@@ -237,6 +238,9 @@ export function RunSummary({ run }: { run: RunDetail }) {
   const checks = run.check_totals ?? tallyChecks(run.criteria);
   const criteria = tallyCriteria(run.criteria);
   const inputs = Object.entries(run.inputs);
+  const [search] = useSearchParams();
+  const selected = summaryCheck(run, search.get("check"));
+  const failed = run.verdict === "fail";
   const [failureEnvelope, setFailureEnvelope] = useState<FailureEnvelope | null>(null);
   const [failureError, setFailureError] = useState(false);
   useEffect(() => {
@@ -351,7 +355,6 @@ export function RunSummary({ run }: { run: RunDetail }) {
       )}
       <NativeRuns run={run} />
       <LifecycleList runId={run.run_id} blocks={(run.lifecycle ?? []).filter((block) => block.scope.length <= 1)} />
-      <ClaimScopeNotice scope={run.claim_scope} />
 
       {!hasChildren && run.criteria.flatMap((criterion) => criterion.checks
         .filter((check) => (check.gated_judging_steps ?? 0) > 0)
@@ -363,30 +366,6 @@ export function RunSummary({ run }: { run: RunDetail }) {
             <GatedJudgingNotice count={check.gated_judging_steps} />
           </p>
         )))}
-
-      {/* Checks and criteria use different denominators. Keep both explicit:
-          criteria without checks must remain visible instead of disappearing
-          into the executable-check roll-up. */}
-      {!hasChildren && (
-        <div className="space-y-4 border-y py-4">
-          <StatusBreakdown label="Checks" tally={checks} />
-          <div className="border-t pt-4">
-            <StatusBreakdown label="Criteria" tally={criteria} />
-          </div>
-          {(run.lifecycle?.length ?? 0) > 0 && (
-            <div className="border-t pt-4">
-              <LifecycleTally blocks={run.lifecycle ?? []} />
-            </div>
-          )}
-        </div>
-      )}
-
-      {!hasChildren && (
-        <p className="border-l-2 border-muted-foreground/30 px-3 py-1 text-sm text-muted-foreground">
-          Select a check in the criteria navigator to inspect its failed steps,
-          assertions, and evidence.
-        </p>
-      )}
 
       {run.scores && (
         <section aria-labelledby="run-scores-heading" className="space-y-2">
@@ -407,72 +386,128 @@ export function RunSummary({ run }: { run: RunDetail }) {
         </section>
       )}
 
-      {/* Provenance + evidence links. */}
-      <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="mb-0.5 text-xs text-muted-foreground">Started</dt>
-          <dd className="font-medium">{formatStartedAt(run.started_at)}</dd>
-        </div>
-        {run.viewport !== undefined && (
-          <div>
-            <dt className="mb-0.5 text-xs text-muted-foreground">Viewport</dt>
-            <dd className="font-medium" data-testid="run-viewport">
-              {run.viewport === null
-                ? "Follows headed window"
-                : `${run.viewport.width}×${run.viewport.height}`}
-            </dd>
-          </div>
-        )}
-        <div>
-          <dt className="mb-0.5 text-xs text-muted-foreground">Evidence</dt>
-          <dd className="flex flex-wrap gap-x-4 gap-y-1">
-            <Link
-              to={`/run/${encodeURIComponent(run.run_id)}/diff`}
-              className="text-brand hover:underline"
-            >
-              compare to baseline
-            </Link>
-            <a
-              href={traceUrl(run.run_id)}
-              target="_blank"
-              rel="noreferrer"
-              className="text-brand hover:underline"
-            >
-              raw trace.jsonl
-            </a>
-          </dd>
-        </div>
-      </dl>
-
-      {inputs.length > 0 && (
-        <details className="min-w-0 max-w-full overflow-hidden border-y text-sm">
-          <summary className="select-none py-2.5 font-medium hover:text-foreground">
-            Run configuration
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
-              {inputs.length} input{inputs.length === 1 ? "" : "s"}
-            </span>
-          </summary>
-          <div className="min-w-0 space-y-4 border-t py-4">
-            <p className="text-xs text-muted-foreground">
-              Exact recorded inputs for debugging and reproduction.
+      <div className={selected ? "run-summary-with-tree" : "dashboard-with-aside"}>
+        <div className="min-w-0 space-y-4">
+          {failed && (
+            <div className="run-first-failure min-w-0 rounded-xl border border-fail/30 bg-(--onsager-status-bad-fill) p-4">
+              <FirstFailureLink run={run} />
+            </div>
+          )}
+          {selected && (
+            <div className={run.verdict === "pass" && run.claim_scope ? "check-overview" : undefined}>
+              {run.verdict === "pass" && <ClaimScopeNotice scope={run.claim_scope} />}
+              <SummaryCheckEvidence
+                key={JSON.stringify([run.run_id, selected.criterionId, selected.checkId])}
+                runId={run.run_id}
+                criterionId={selected.criterionId}
+                checkId={selected.checkId}
+              />
+            </div>
+          )}
+          {!failed && (!selected || run.verdict !== "pass") && <ClaimScopeNotice scope={run.claim_scope} />}
+          {failed && run.criteria.length > 0 && <RecordedOutcomes run={run} />}
+          {!hasChildren && !selected && !failed && (
+            <p className="text-muted-foreground">
+              Select a check in Results to inspect its steps, assertions, and evidence.
             </p>
-            <dl className="min-w-0 space-y-3">
-              {inputs.map(([key, value]) => (
-                <div key={key} className="min-w-0">
-                  <dt className="break-all font-mono text-xs font-semibold">
-                    {key}
-                  </dt>
-                  <dd className="mt-1 min-w-0">
-                    <code className="block max-w-full whitespace-pre-wrap break-all rounded bg-muted px-2 py-1.5 font-mono text-xs">
-                      {JSON.stringify(value)}
-                    </code>
+          )}
+        </div>
+        <div className="min-w-0 space-y-4">
+          {failed && <ClaimScopeNotice scope={run.claim_scope} />}
+          {/* Checks and criteria have separate denominators. */}
+          {!hasChildren && (
+            <div className="min-w-0 space-y-4 rounded-xl border bg-card p-4">
+              <StatusBreakdown label="Checks" tally={checks} />
+              <div className="border-t pt-4">
+                <StatusBreakdown label="Criteria" tally={criteria} />
+              </div>
+              {(run.lifecycle?.length ?? 0) > 0 && (
+                <div className="border-t pt-4">
+                  <LifecycleTally blocks={run.lifecycle ?? []} />
+                </div>
+              )}
+            </div>
+          )}
+          <section aria-labelledby="run-evidence" className="min-w-0 space-y-3 rounded-xl border bg-card p-4">
+            <h3 id="run-evidence" className="text-lg font-semibold">Run evidence</h3>
+            <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="mb-0.5 text-sm text-muted-foreground">Started</dt>
+                <dd className="font-medium">{formatStartedAt(run.started_at)}</dd>
+              </div>
+              {run.viewport !== undefined && (
+                <div>
+                  <dt className="mb-0.5 text-sm text-muted-foreground">Viewport</dt>
+                  <dd className="font-medium" data-testid="run-viewport">
+                    {run.viewport === null
+                      ? "Follows headed window"
+                      : `${run.viewport.width}×${run.viewport.height}`}
                   </dd>
                 </div>
-              ))}
+              )}
+              <div className="min-w-0">
+                <dt className="mb-0.5 text-sm text-muted-foreground">Run ID</dt>
+                <dd className="break-all font-mono">{run.run_id}</dd>
+              </div>
+              <div>
+                <dt className="mb-0.5 text-sm text-muted-foreground">Evidence</dt>
+                <dd className="flex flex-wrap gap-x-4 gap-y-1">
+                  <Link
+                    to={`/run/${encodeURIComponent(run.run_id)}/diff`}
+                    className="text-brand hover:underline"
+                  >
+                    compare to baseline
+                  </Link>
+                  <a
+                    href={traceUrl(run.run_id)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-brand hover:underline"
+                  >
+                    raw trace.jsonl
+                  </a>
+                </dd>
+              </div>
             </dl>
-          </div>
-        </details>
-      )}
+
+            {inputs.length > 0 && (
+              <details className="min-w-0 max-w-full overflow-hidden border-y text-sm">
+                <summary className="select-none py-2.5 font-medium hover:text-foreground">
+                  Run configuration
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    {inputs.length} input{inputs.length === 1 ? "" : "s"}
+                  </span>
+                </summary>
+                <div className="min-w-0 space-y-4 border-t py-4">
+                  <p className="text-sm text-muted-foreground">
+                    Exact recorded inputs for debugging and reproduction.
+                  </p>
+                  <dl className="min-w-0 space-y-3">
+                    {inputs.map(([key, value]) => (
+                      <div key={key} className="min-w-0">
+                        <dt className="break-all font-mono text-sm font-semibold">
+                          {key}
+                        </dt>
+                        <dd className="mt-1 min-w-0">
+                          <code className="block max-w-full whitespace-pre-wrap break-all rounded bg-muted px-2 py-1.5 font-mono text-sm">
+                            {JSON.stringify(value)}
+                          </code>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              </details>
+            )}
+          </section>
+        </div>
+        {!failed && selected && (
+          <aside className="summary-tree min-w-0 rounded-xl border bg-card p-3">
+            <h3 className="mb-2 text-lg font-semibold">Criteria and checks</h3>
+            <RunTree run={run} activePair={selected.pair} summarySelection />
+          </aside>
+        )}
+      </div>
     </div>
   );
 }

@@ -91,11 +91,6 @@ function FailureBreakdown({
   const parts = failureParts(detail);
   return (
     <div className={`failure-breakdown${compact ? " compact" : ""}`}>
-      {expr && (
-        <code className="failure-rule" data-testid="assert-expr">
-          {expr}
-        </code>
-      )}
       {parts.expected !== undefined && (
         <dl className="failure-values" data-testid="assert-cmp">
           <div>
@@ -108,6 +103,11 @@ function FailureBreakdown({
           </div>
         </dl>
       )}
+      {expr && (
+        <code className="failure-rule" data-testid="assert-expr">
+          {expr}
+        </code>
+      )}
       {parts.reason && (
         <p className="failure-reason" data-testid="assert-reason">
           {parts.reason}
@@ -118,24 +118,82 @@ function FailureBreakdown({
 }
 
 export function CheckSummary({ detail }: { detail: CheckDetail }) {
-  const s = summarizeCheck(detail);
+  const summary = summarizeCheck(detail);
   const tone =
     detail.verdict === "pass" ? "ok" : detail.verdict === "fail" ? "fail" : "inconclusive";
+  const stepError = detail.verdict?.startsWith("inconclusive")
+    ? detail.timeline
+        .filter((event) => event.kind === "step_finished")
+        .map((event) => formatEvent(event))
+        .find((event) => event.tone === "fail" || event.tone === "inconclusive")
+    : undefined;
   return (
-    <div className={`check-summary tone-${tone}`} data-testid="check-summary">
-      <p className="summary-headline">{s.headline}</p>
+    <section className={`check-summary tone-${tone}`} data-testid="check-summary" aria-label="Check outcome">
+      <p className="summary-headline">{summary.headline}</p>
       <GatedJudgingNotice count={detail.gated_judging_steps} />
-      {s.failing.length > 0 && (
+      {stepError?.detail && (
+        <div className="mt-3 space-y-1">
+          <h3 className="font-medium capitalize">{stepError.label}</h3>
+          <p className="break-words">{stepError.detail}</p>
+        </div>
+      )}
+      {summary.failing.length > 0 && (
         <ol className="summary-failing">
-          {s.failing.map((failure, i) => (
-            <li key={i} className="failure-card">
-              <span className="failure-index">Assertion {i + 1}</span>
+          {summary.failing.map((failure) => (
+            <li key={failure.number} className="failure-card">
+              <span className="failure-index">Assertion {failure.number}</span>
               <FailureBreakdown detail={failure.detail} expr={failure.expr} />
             </li>
           ))}
         </ol>
       )}
-    </div>
+    </section>
+  );
+}
+
+export function CheckAssertions({
+  detail,
+  assertionHref,
+}: {
+  detail: CheckDetail;
+  assertionHref: (key: string) => string;
+}) {
+  const assertions = detail.timeline.filter((event) => event.kind === "assertion_evaluated");
+  if (assertions.length === 0) return null;
+
+  return (
+    <Card className="min-w-0" aria-label="Assertions">
+      <CardHeader className="px-4"><CardTitle className="text-lg">Assertions</CardTitle></CardHeader>
+      <CardContent className="px-4">
+        <ol className="divide-y">
+          {assertions.map((event, index) => {
+            const { expr, detail: result } = formatEvent(event);
+            // Step judgments are shown in the step rather than a standalone timeline row.
+            const key = isExplicitAssertion(event) ? assertionKey(event) : null;
+            const state = event.state;
+            const verdict = typeof state === "string" &&
+              (state === "pass" || state === "fail" || state.startsWith("inconclusive")) ? state : null;
+            return (
+              <li key={event.seq} className="space-y-2 py-2 first:pt-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {key ? (
+                    <Link to={assertionHref(key)} className="text-brand hover:underline">
+                      Assertion {index + 1}
+                    </Link>
+                  ) : <span>Assertion {index + 1}</span>}
+                  <VerdictBadge verdict={verdict} compact />
+                </div>
+                {(expr || result) && (
+                  <code className="block whitespace-pre-wrap break-words text-[0.9375rem] text-muted-foreground">
+                    {expr ?? result}
+                  </code>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -1877,6 +1935,8 @@ function CheckEvidence({ runId, pair }: { runId: string; pair: string }) {
   const critDesc = vd?.criterion(check.criterion_id)?.description;
   const stepNodes = groupTimeline(check.timeline).filter((node) => node.kind === "step");
   const stepNavigation = new Map(stepNodes.map((node) => [node.key, { ...navigationForStep(node, vd, check.criterion_id, check.check_id), stepIndex: node.stepIndex }]));
+  const firstProblemStep = stepNodes.find((node) => stepStatus(node).failed);
+  const problemStepKey = firstProblemStep && stepNavigation.get(firstProblemStep.key)?.key;
   const selectedNode = stepNodes.find((node) => stepParam !== undefined &&
     stepNavigation.get(node.key)?.key === stepParam);
   const selectedStep = selectedNode?.stepIndex;
@@ -1951,19 +2011,37 @@ function CheckEvidence({ runId, pair }: { runId: string; pair: string }) {
             </Link>
           </nav>
         </div>
-        <CheckMetadata detail={check} />
         {view === "steps" ? (
           <>
-            <CheckSummary detail={check} />
-            <Timeline
-              events={check.timeline}
-              artifacts={check.artifacts}
-              selectedStep={selectedStep}
-              selectedNodeKey={selectedNode?.key}
-              selectedFromScroll={selectedFromScroll}
-              rawExpandedSteps={rawExpandedSteps}
-              onRawExpandedChange={setRawExpanded}
-            />
+            <div className="check-overview">
+              <div className="min-w-0 space-y-3">
+                <CheckSummary detail={check} />
+                {problemStepKey && (
+                  <Link
+                    to={{ search: queryWith(params, { step: problemStepKey, assertion: undefined, lifecycle: undefined }) }}
+                    className="inline-flex min-h-11 items-center rounded-md border bg-card px-3 text-brand hover:underline"
+                  >
+                    Inspect recorded step
+                  </Link>
+                )}
+              </div>
+              <CheckAssertions
+                detail={check}
+                assertionHref={(key) => queryWith(params, { assertion: key, step: undefined, lifecycle: undefined })}
+              />
+            </div>
+            <section aria-label="Recorded steps" className="mb-4 min-w-0 rounded-xl border bg-card p-4">
+              <h3 className="mb-3 text-lg font-semibold">Recorded steps</h3>
+              <Timeline
+                events={check.timeline}
+                artifacts={check.artifacts}
+                selectedStep={selectedStep}
+                selectedNodeKey={selectedNode?.key}
+                selectedFromScroll={selectedFromScroll}
+                rawExpandedSteps={rawExpandedSteps}
+                onRawExpandedChange={setRawExpanded}
+              />
+            </section>
           </>
         ) : (
           <ReplayView
@@ -1975,6 +2053,7 @@ function CheckEvidence({ runId, pair }: { runId: string; pair: string }) {
             params={params}
           />
         )}
+        <CheckMetadata detail={check} />
       </div>
       <LifecycleSections blocks={(check.lifecycle ?? []).filter((block) => block.phase === "teardown")} />
     </div>

@@ -102,7 +102,7 @@ A Verification Definition keeps readable criteria together with the checks that 
 When a check fails, `duhem server` shows the failed assertion with expected and observed values alongside the recorded steps and evidence.
 
 <p align="center">
-  <img src="docs/images/dashboard-failing-run.png" alt="The Duhem dashboard on a failing run: the run header shows a fail verdict, the results tree marks criteria AC-1 and AC-2 as pass and AC-3 as fail, and the selected check AC-3.1 shows its failed assertion with expected &quot;7 / 7&quot; beside observed &quot;6 / 6&quot;, above the step timeline." width="800">
+  <img src="docs/images/dashboard-failing-run.png" alt="The Duhem dashboard shows AC-2.1 failing in demo run #1. The expected page title, Acme Dashboard, appears beside the recorded title, Welcome to nginx!, with the passing HTTP status assertion and the recorded step alongside." width="800">
 </p>
 
 - **Criteria vs. checks.** *Criteria* are the human commitment about what "done" means; they are stable and survive implementation churn. *Checks* are how Duhem verifies that commitment; they are derivative and may change as the implementation does. Conflating the two is a defect.

@@ -1,6 +1,7 @@
 import { Inbox } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import { RecordedTooltip } from "@/components/RecordedLine";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { CardsSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { VerdictTrend } from "@/components/VerdictTrend";
@@ -55,11 +56,11 @@ export default function Overview() {
         }
       />
 
-      <Card>
-        <CardHeader className="px-4">
+      <Card className="gap-2 py-3">
+        <CardHeader className="px-3">
           <CardTitle className="text-lg">Recorded health</CardTitle>
         </CardHeader>
-        <CardContent className="px-4">
+        <CardContent className="px-3">
           <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 [&_dt]:text-[0.9375rem] [&_dt]:text-muted-foreground [&_dd]:font-semibold">
             <div>
               <dt>Pass rate</dt>
@@ -82,11 +83,11 @@ export default function Overview() {
       </Card>
 
       <div className="dashboard-with-aside">
-        <Card className="min-w-0">
-          <CardHeader className="px-4">
+        <Card className="min-w-0 gap-2 py-3">
+          <CardHeader className="px-3">
             <CardTitle id="recent-runs" className="text-lg">Recent runs</CardTitle>
           </CardHeader>
-          <CardContent className="px-4">
+          <CardContent className="px-3">
             <table className="dashboard-table" aria-labelledby="recent-runs">
               <thead>
                 <tr>
@@ -100,16 +101,20 @@ export default function Overview() {
                 {s.recent.map((run) => (
                   <tr key={run.run_id}>
                     <th scope="row">
-                      <Link
-                        to={`/verification/${encodeURIComponent(run.verification)}`}
-                        className="mr-2 text-brand hover:underline"
-                      >
-                        {run.verification}
-                      </Link>
-                      <RunNumberLink run={run} className="text-[0.9375rem] text-brand" />
+                      <div className="flex min-w-0 items-center gap-2">
+                      <RecordedTooltip text={run.verification}>
+                        <Link
+                          to={`/verification/${encodeURIComponent(run.verification)}`}
+                          className="dashboard-row-link text-brand hover:underline"
+                        >
+                          <span className="truncate">{run.verification}</span>
+                        </Link>
+                      </RecordedTooltip>
+                      <RunNumberLink run={run} className="dashboard-row-link shrink-0 text-[0.9375rem] text-brand" />
+                      </div>
                     </th>
-                    <td><span className="dashboard-cell-label">Verdict</span><VerdictBadge verdict={run.verdict} /></td>
-                    <td><span className="dashboard-cell-label">State</span><StatusBadge status={run.status} /></td>
+                    <td><span className="dashboard-cell-label">Verdict</span><VerdictBadge verdict={run.verdict} iconOnly /></td>
+                    <td><span className="dashboard-cell-label">State</span><StatusBadge status={run.status} iconOnlyFinished /></td>
                     <td><span className="dashboard-cell-label">Started</span>{formatStartedAt(run.started_at)}</td>
                   </tr>
                 ))}
@@ -117,8 +122,8 @@ export default function Overview() {
             </table>
           </CardContent>
         </Card>
-        <Card className="min-w-0">
-          <CardHeader className="px-4">
+        <Card className="min-w-0 gap-2 py-3">
+          <CardHeader className="px-3">
             <CardTitle className="text-lg">Recent trend</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4 px-4">

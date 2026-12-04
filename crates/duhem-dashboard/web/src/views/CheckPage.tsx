@@ -4,7 +4,7 @@ import { GatedJudgingNotice } from "../components/GatedJudgingNotice";
 // detail · Δ) with the raw JSON one click away, and a rich artifacts
 // panel (screenshots inline, network HAR as a request table).
 
-import { ChevronDown, ChevronRight, Maximize2, Minimize2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Layers, Maximize2, Minimize2, UserRound, X } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -699,15 +699,17 @@ function StepGroup({
             <span className={layer || typeof started.session === "string" || status.tone !== "ok"
               ? "ev-detail step-summary-detail" : "ev-detail"}>
               {typeof started.session === "string" && (
-                <Badge variant="outline" className="shrink-0" data-testid="step-session">{started.session}</Badge>
+                <Badge variant="ghost" className="max-w-24 px-0.5" data-testid="step-session">
+                  <UserRound aria-hidden="true" /><span className="truncate">{started.session}</span>
+                </Badge>
               )}
               {layer && (
                 <Badge
-                  variant="outline"
-                  className="shrink-0 px-1.5 font-mono text-[0.65rem]"
+                  variant="ghost"
+                  className="px-0.5 font-mono"
                   data-testid="step-layer"
                 >
-                  {layer}
+                  <Layers aria-hidden="true" />{layer}
                 </Badge>
               )}
               {detailText && (

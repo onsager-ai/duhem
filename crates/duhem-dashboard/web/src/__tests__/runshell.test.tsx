@@ -389,6 +389,7 @@ describe("run report tree", () => {
     expect(screen.getByTestId("checks-pass").textContent).toContain("2");
     expect(screen.getByTestId("checks-fail").textContent).toContain("1");
     expect(screen.getByTestId("checks-inconclusive").textContent).toContain("1");
+    expect(screen.queryByRole("img", { name: /^(Checks|Criteria):/ })).toBeNull();
   });
 
   it("labels criterion counts separately when a criterion has no checks", async () => {

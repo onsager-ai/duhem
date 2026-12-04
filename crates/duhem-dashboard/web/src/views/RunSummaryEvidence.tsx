@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { fetchCheck, type CheckDetail, type RunDetail } from "../api";
 import { VerdictBadge, verdictFamily } from "../ui";
 import { CheckAssertions, CheckSummary } from "./CheckPage";
+import { RecordedLine, RecordedTooltip } from "../components/RecordedLine";
 import { useVd } from "./definition-context";
 
 export function summaryCheck(run: RunDetail, selection: string | null) {
@@ -46,12 +47,12 @@ export function SummaryCheckEvidence({
   const description = vd?.check(criterionId, checkId)?.description;
   return (
     <section aria-label="Selected check" className="min-w-0 space-y-3">
-      <div className="rounded-xl border bg-card p-4">
+      <div className="rounded-xl border bg-card p-3">
         <h3 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
           <span className="break-all">{checkId}</span>
           {detail && <VerdictBadge verdict={detail.verdict} compact />}
         </h3>
-        {description && <p className="mt-1 text-muted-foreground">{description}</p>}
+        {description && <RecordedLine text={description} />}
         {error && <p role="status" className="text-muted-foreground">Check evidence could not be loaded.</p>}
         {!detail && !error && <p className="text-muted-foreground">Loading check evidence…</p>}
         <Link to={checkPath} className="mt-2 inline-flex min-h-11 items-center text-brand hover:underline">
@@ -71,7 +72,7 @@ export function SummaryCheckEvidence({
 export function RecordedOutcomes({ run }: { run: RunDetail }) {
   const vd = useVd();
   return (
-    <section className="min-w-0 rounded-xl border bg-card p-4" aria-labelledby="recorded-outcomes">
+    <section className="min-w-0 rounded-xl border bg-card p-3" aria-labelledby="recorded-outcomes">
       <h3 id="recorded-outcomes" className="mb-2 text-lg font-semibold">Recorded outcomes</h3>
       <table className="dashboard-table" aria-labelledby="recorded-outcomes">
         <thead>
@@ -87,10 +88,12 @@ export function RecordedOutcomes({ run }: { run: RunDetail }) {
             const base = `/run/${encodeURIComponent(run.run_id)}`;
             const criterionCell = (
               <th scope="row">
-                <Link to={`${base}/criterion/${encodeURIComponent(criterion.id)}`} className="text-brand hover:underline">
-                  {criterion.id}
-                </Link>
-                {description && <p className="mt-1 font-normal text-muted-foreground">{description}</p>}
+                <RecordedTooltip text={criterion.id}>
+                  <Link to={`${base}/criterion/${encodeURIComponent(criterion.id)}`} className="dashboard-row-link text-brand hover:underline">
+                    <span className="truncate">{criterion.id}</span>
+                  </Link>
+                </RecordedTooltip>
+                {description && <RecordedLine text={description} />}
               </th>
             );
             if (criterion.checks.length === 0) {
@@ -98,7 +101,7 @@ export function RecordedOutcomes({ run }: { run: RunDetail }) {
                 <tr key={criterion.id}>
                   {criterionCell}
                   <td><span className="dashboard-cell-label">Check</span>—</td>
-                  <td><span className="dashboard-cell-label">Criterion verdict</span><VerdictBadge verdict={criterion.verdict} /></td>
+                  <td><span className="dashboard-cell-label">Criterion verdict</span><VerdictBadge verdict={criterion.verdict} iconOnly /></td>
                 </tr>
               );
             }
@@ -109,9 +112,13 @@ export function RecordedOutcomes({ run }: { run: RunDetail }) {
                   {criterionCell}
                   <td>
                     <span className="dashboard-cell-label">Check</span>
-                    <Link to={`${base}/check/${encodeURIComponent(pair)}`} className="text-brand hover:underline">{check.id}</Link>
+                    <RecordedTooltip text={check.id}>
+                      <Link to={`${base}/check/${encodeURIComponent(pair)}`} className="dashboard-row-link text-brand hover:underline">
+                        <span className="truncate">{check.id}</span>
+                      </Link>
+                    </RecordedTooltip>
                   </td>
-                  <td><span className="dashboard-cell-label">Verdict</span><VerdictBadge verdict={check.verdict} /></td>
+                  <td><span className="dashboard-cell-label">Verdict</span><VerdictBadge verdict={check.verdict} iconOnly /></td>
                 </tr>
               );
             });

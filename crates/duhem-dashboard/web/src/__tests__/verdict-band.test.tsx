@@ -307,7 +307,7 @@ describe("VerdictBand", () => {
     expect(mark?.getAttribute("class")).toContain("size-5");
     const summary = screen.getByTestId("verdict-summary");
     expect(summary.textContent).toContain("2 of 2 criteria pass");
-    expect(summary.textContent).toContain("took 1.2s");
+    expect(summary.textContent).toContain("Duration 1.2s");
     expect(summary.textContent).toContain("finished");
     expect(screen.queryByTestId("first-failure")).toBeNull();
   });
@@ -454,7 +454,7 @@ describe("RunScaffold verdict band", () => {
     stubFetch();
     renderScaffold();
     await waitFor(() =>
-      expect(screen.getByTestId("verdict-summary").textContent).toContain("took 1.2s"),
+      expect(screen.getByTestId("verdict-summary").textContent).toContain("Duration 1.2s"),
     );
   });
 });

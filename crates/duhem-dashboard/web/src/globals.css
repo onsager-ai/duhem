@@ -207,14 +207,14 @@
 .dashboard-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   text-align: start;
   font-size: var(--onsager-font-size-control);
-  overflow-wrap: anywhere;
 }
 
 .dashboard-table th,
 .dashboard-table td {
-  padding: var(--onsager-space-2);
+  padding: 0.25rem var(--onsager-space-2);
   text-align: start;
 }
 
@@ -239,6 +239,55 @@
 .dashboard-table [data-slot="badge"] {
   max-width: 100%;
   white-space: normal;
+}
+
+.dashboard-row-link {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  min-height: 1.75rem;
+}
+
+.tree-row-label {
+  display: flex;
+  align-items: start;
+  flex: 1;
+  min-width: 0;
+}
+
+.tree-row-label > a {
+  flex: auto;
+}
+
+.tree-row-label > .recorded-line {
+  flex: 1 1 9rem;
+}
+
+.tree-row-label > .recorded-line > summary {
+  min-height: 1.75rem;
+}
+
+.tree-row-label > .recorded-line[open] {
+  flex-basis: 100%;
+}
+
+.tree-row-label:has(.recorded-line[open]) {
+  flex-wrap: wrap;
+}
+
+.recorded-line > summary::-webkit-details-marker {
+  display: none;
+}
+
+.recorded-line[open] > summary svg {
+  transform: rotate(90deg);
+}
+
+@media (pointer: coarse) {
+  .dashboard-row-link, .recorded-line > summary, .tree-row-label > .recorded-line > summary {
+    min-height: 44px;
+  }
 }
 
 @media (max-width: 620px) {

@@ -1,6 +1,7 @@
 import { Inbox } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
+import { RecordedLine, RecordedTooltip } from "@/components/RecordedLine";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,11 +49,11 @@ export default function VerificationsList() {
         description={`${count} · latest verdict and run history`}
       />
       <div className="dashboard-with-aside">
-        <Card className="min-w-0">
-          <CardHeader className="px-4">
+        <Card className="min-w-0 gap-2 py-3">
+          <CardHeader className="px-3">
             <CardTitle id="recorded-verifications" className="text-lg">Recorded verifications</CardTitle>
           </CardHeader>
-          <CardContent className="px-4">
+          <CardContent className="px-3">
             <table className="dashboard-table" aria-labelledby="recorded-verifications">
               <thead>
                 <tr>
@@ -67,16 +68,18 @@ export default function VerificationsList() {
                 {items.map((item) => (
                   <tr key={item.name} data-selected={item.name === selected.name}>
                     <th scope="row">
-                      <Link
-                        to={{ search: new URLSearchParams({ verification: item.name }).toString() }}
-                        aria-current={item.name === selected.name ? "true" : undefined}
-                        className="text-brand hover:underline"
-                      >
-                        {item.name}
-                      </Link>
+                      <RecordedTooltip text={item.name}>
+                        <Link
+                          to={{ search: new URLSearchParams({ verification: item.name }).toString() }}
+                          aria-current={item.name === selected.name ? "true" : undefined}
+                          className="dashboard-row-link text-brand hover:underline"
+                        >
+                          <span className="truncate">{item.name}</span>
+                        </Link>
+                      </RecordedTooltip>
                     </th>
-                    <td><span className="dashboard-cell-label">Latest verdict</span><VerdictBadge verdict={item.latest?.verdict ?? null} /></td>
-                    <td><span className="dashboard-cell-label">State</span><StatusBadge status={item.status} /></td>
+                    <td><span className="dashboard-cell-label">Latest verdict</span><VerdictBadge verdict={item.latest?.verdict ?? null} iconOnly /></td>
+                    <td><span className="dashboard-cell-label">State</span><StatusBadge status={item.status} iconOnlyFinished /></td>
                     <td><span className="dashboard-cell-label">Runs</span>{item.runs}</td>
                     <td><span className="dashboard-cell-label">Latest run</span>{formatStartedAt(item.latest?.started_at ?? null)}</td>
                   </tr>
@@ -85,25 +88,29 @@ export default function VerificationsList() {
             </table>
           </CardContent>
         </Card>
-        <Card className="min-w-0">
-          <CardHeader className="px-4">
-            <CardTitle className="break-words text-lg">{selected.name} · Recent runs</CardTitle>
+        <Card className="min-w-0 gap-2 py-3">
+          <CardHeader className="px-3">
+            <CardTitle className="text-lg">Recent runs</CardTitle>
+            <RecordedLine text={selected.name} />
           </CardHeader>
-          <CardContent className="space-y-3 px-4">
+          <CardContent className="space-y-2 px-3">
             <ul className="divide-y">
               {selected.recentRuns.map((run) => (
                 <li key={run.run_id} className="py-2 first:pt-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Link
-                      to={`/run/${encodeURIComponent(run.run_id)}`}
-                      className="min-w-0 break-words font-medium text-brand hover:underline"
-                    >
-                      {run.verification} #{run.run_number}
-                    </Link>
-                    <VerdictBadge verdict={run.verdict} />
+                  <div className="flex min-w-0 items-center justify-between gap-2">
+                    <RecordedTooltip text={`${run.verification} #${run.run_number}`}>
+                      <Link
+                        to={`/run/${encodeURIComponent(run.run_id)}`}
+                        className="dashboard-row-link min-w-0 font-medium text-brand hover:underline"
+                      >
+                        <span className="truncate">{run.verification} #{run.run_number}</span>
+                      </Link>
+                    </RecordedTooltip>
+                    <VerdictBadge verdict={run.verdict} iconOnly />
                   </div>
-                  <p className="mt-1 text-[0.9375rem] text-muted-foreground">
-                    <span className="capitalize">{run.status}</span> · {formatStartedAt(run.started_at)}
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <StatusBadge status={run.status} iconOnlyFinished />
+                    <span>{formatStartedAt(run.started_at)}</span>
                   </p>
                 </li>
               ))}

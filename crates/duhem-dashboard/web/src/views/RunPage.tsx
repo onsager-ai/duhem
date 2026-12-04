@@ -1,3 +1,4 @@
+import { CircleAlert, CircleCheck, CircleX, Clock } from "lucide-react";
 import { GatedJudgingNotice } from "../components/GatedJudgingNotice";
 import { ClaimScopeNotice } from "../components/ClaimScopeNotice";
 // Run report (#86): the run summary panel — a check-verdict roll-up,
@@ -125,23 +126,12 @@ export default function RunPage() {
 // away in the rail — this is the "what happened overall" view. Every
 // number is derived mechanically from the recorded criterion → check
 // verdicts (`tallyChecks`), never re-judged.
-const SUMMARY_TILES: {
-  key: keyof Omit<StatusTally, "total">;
-  label: string;
-  tone: string;
-}[] = [
-  { key: "pass", label: "Passed", tone: "text-pass" },
-  { key: "fail", label: "Failed", tone: "text-fail" },
-  { key: "inconclusive", label: "Inconclusive", tone: "text-inconclusive" },
-  { key: "pending", label: "Pending", tone: "text-muted-foreground" },
-];
-
-const BAR_SEGMENTS: { key: keyof Omit<StatusTally, "total">; cls: string }[] = [
-  { key: "pass", cls: "bg-pass" },
-  { key: "fail", cls: "bg-fail" },
-  { key: "inconclusive", cls: "bg-inconclusive" },
-  { key: "pending", cls: "bg-foreground/25" },
-];
+const SUMMARY_COUNTS = [
+  { key: "pass", label: "Passed", icon: CircleCheck, tone: "text-pass" },
+  { key: "fail", label: "Failed", icon: CircleX, tone: "text-fail" },
+  { key: "inconclusive", label: "Inconclusive", icon: CircleAlert, tone: "text-inconclusive" },
+  { key: "pending", label: "Pending", icon: Clock, tone: "text-muted-foreground" },
+] as const;
 
 function StatusBreakdown({
   label,
@@ -150,43 +140,23 @@ function StatusBreakdown({
   label: "Checks" | "Criteria";
   tally: StatusTally;
 }) {
-  const total = tally.total || 1;
   const id = `status-${label.toLowerCase()}`;
   return (
     <section aria-labelledby={id}>
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h3 id={id} className="text-sm font-semibold">
-          {label}
-        </h3>
-        <span className="text-xs text-muted-foreground">
-          {tally.total} total
-        </span>
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <h3 id={id} className="text-sm font-semibold">{label}</h3>
+        <span className="text-sm text-muted-foreground">{tally.total} total</span>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {SUMMARY_TILES.map((tile) => (
-          <div key={tile.key} data-testid={`${label.toLowerCase()}-${tile.key}`}>
-            <div className={`text-2xl font-semibold tabular-nums ${tile.tone}`}>
-              {tally[tile.key]}
-            </div>
-            <div className="text-xs text-muted-foreground">{tile.label}</div>
+      <dl className="flex flex-wrap gap-x-3 gap-y-1">
+        {SUMMARY_COUNTS.map(({ key, label: word, icon: Icon, tone }) => (
+          <div key={key} className={`flex items-center gap-1.5 text-sm ${tone}`} data-testid={`${label.toLowerCase()}-${key}`}>
+            <dt className={key === "pass" || key === "fail" ? "sr-only" : undefined}>{word}</dt>
+            <dd className="inline-flex items-center gap-1 font-semibold tabular-nums" title={word}>
+              <Icon className="size-4" aria-hidden="true" />{tally[key]}
+            </dd>
           </div>
         ))}
-      </div>
-      <div
-        className="mt-3 flex h-2 overflow-hidden rounded-full bg-muted"
-        role="img"
-        aria-label={`${label}: ${tally.pass} passed, ${tally.fail} failed, ${tally.inconclusive} inconclusive, ${tally.pending} pending`}
-      >
-        {BAR_SEGMENTS.map((seg) =>
-          tally[seg.key] > 0 ? (
-            <div
-              key={seg.key}
-              className={seg.cls}
-              style={{ width: `${(tally[seg.key] / total) * 100}%` }}
-            />
-          ) : null,
-        )}
-      </div>
+      </dl>
     </section>
   );
 }
@@ -389,7 +359,7 @@ export function RunSummary({ run }: { run: RunDetail }) {
       <div className={selected ? "run-summary-with-tree" : "dashboard-with-aside"}>
         <div className="min-w-0 space-y-4">
           {failed && (
-            <div className="run-first-failure min-w-0 rounded-xl border border-fail/30 bg-(--onsager-status-bad-fill) p-4">
+            <div className="run-first-failure min-w-0 rounded-xl border border-fail/30 bg-(--onsager-status-bad-fill) p-3">
               <FirstFailureLink run={run} />
             </div>
           )}
@@ -416,21 +386,21 @@ export function RunSummary({ run }: { run: RunDetail }) {
           {failed && <ClaimScopeNotice scope={run.claim_scope} />}
           {/* Checks and criteria have separate denominators. */}
           {!hasChildren && (
-            <div className="min-w-0 space-y-4 rounded-xl border bg-card p-4">
+            <div className="min-w-0 space-y-3 rounded-xl border bg-card p-3">
               <StatusBreakdown label="Checks" tally={checks} />
-              <div className="border-t pt-4">
+              <div className="border-t pt-3">
                 <StatusBreakdown label="Criteria" tally={criteria} />
               </div>
               {(run.lifecycle?.length ?? 0) > 0 && (
-                <div className="border-t pt-4">
+                <div className="border-t pt-3">
                   <LifecycleTally blocks={run.lifecycle ?? []} />
                 </div>
               )}
             </div>
           )}
-          <section aria-labelledby="run-evidence" className="min-w-0 space-y-3 rounded-xl border bg-card p-4">
+          <section aria-labelledby="run-evidence" className="min-w-0 space-y-2 rounded-xl border bg-card p-3">
             <h3 id="run-evidence" className="text-lg font-semibold">Run evidence</h3>
-            <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+            <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="mb-0.5 text-sm text-muted-foreground">Started</dt>
                 <dd className="font-medium">{formatStartedAt(run.started_at)}</dd>

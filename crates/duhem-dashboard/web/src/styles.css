@@ -307,6 +307,13 @@ li.ev.step-group > details[open] > summary .ev-caret {
   white-space: nowrap;
   vertical-align: bottom;
 }
+/* Step summaries keep one line until the reader focuses or expands them. */
+.step-summary:focus-visible .ev-label,
+.step-summary:focus-visible .ev-detail-text,
+.step-group > details[open] > .step-summary :is(.ev-label, .ev-detail-text, [data-testid="step-session"] span) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .ev-artifact { margin-left: 0.55rem; font-size: 0.8rem; }
 .ev-time {
   color: var(--lg-muted);

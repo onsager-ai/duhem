@@ -6,6 +6,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
+  CircleCheck,
+  CircleX,
+  Layers,
+  UserRound,
   ChevronsDownUp,
   ChevronsUpDown,
   FileText,
@@ -37,6 +41,8 @@ import { carryFetched, foldRun } from "../fold";
 import { assertionKey, isExplicitAssertion, deliveryLayerLabel, groupTimeline, stepStatus } from "../format";
 import { groupLoops, stepNavigation } from "../step-presentation";
 import { LoopGroup } from "../components/LoopGroup";
+import { RecordedLine, RecordedTooltip } from "../components/RecordedLine";
+import { RecordedTimestamp } from "../components/RecordedTimestamp";
 import { RailSplitter } from "../components/RailSplitter";
 import { LifecycleRailRow } from "../components/LifecycleRailRow";
 import {
@@ -62,7 +68,7 @@ import {
   type SuiteCriterionNode,
   type SuiteStatus,
 } from "../suite-tree";
-import { VerdictBadge, formatDuration } from "../ui";
+import { StatusBadge, VerdictBadge, formatDuration } from "../ui";
 import { CiContext } from "../components/CiContext";
 import { VerdictMark } from "../components/brand/VerdictMark";
 import { CopyRunId, runNumberLabel } from "../components/RunIdentity";
@@ -74,7 +80,6 @@ import {
   firstFailedAssertion,
   firstFailedCheck,
   firstFailedLifecycle,
-  utcStamp,
   verdictWord,
   type BandTone,
   type FirstFailure,
@@ -244,23 +249,6 @@ function TreeGroup({
       live = false;
     };
   }, [activePair, criterion.checks, criterion.id, runId, summarySelection]);
-  const label = (
-    <>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{criterion.id}</span>
-        {critDesc && (
-          <span className="block break-words text-[0.9375rem] font-normal text-muted-foreground">
-            {critDesc}
-          </span>
-        )}
-      </span>
-      <VerdictBadge
-        verdict={criterion.verdict}
-        compact
-        className="max-w-28 truncate"
-      />
-    </>
-  );
   return (
     <div className={summarySelection ? undefined : "md:-mb-14"} data-filter-context={contextOnly ? "true" : undefined}>
       <div
@@ -273,7 +261,7 @@ function TreeGroup({
             onClick={onToggle}
             aria-expanded={open}
             aria-label={`${open ? "Collapse" : "Expand"} ${criterion.id}`}
-            className="mt-1 flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+            className="flex size-11 shrink-0 md:size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
           >
             <ChevronRight
               className={cn(
@@ -283,25 +271,30 @@ function TreeGroup({
             />
           </button>
         ) : (
-          <span className="mt-1 size-6 shrink-0" aria-hidden="true" />
+          <span className="size-11 shrink-0 md:size-6" aria-hidden="true" />
         )}
-        <Link
-          to={criterionHref(runId, criterion.id)}
-          aria-current={active ? "page" : undefined}
-          title={critDesc}
-          className={cn(
-            "flex min-w-0 flex-1 items-start gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition-colors",
-            active
-              ? "bg-accent text-accent-foreground"
-              : "text-foreground hover:bg-accent/60",
-          )}
-        >
-          {label}
-        </Link>
+        <div className="tree-row-label">
+          <RecordedTooltip text={criterion.id}>
+            <Link
+              to={criterionHref(runId, criterion.id)}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex min-h-11 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium md:min-h-7 transition-colors",
+                active
+                  ? "bg-accent text-accent-foreground"
+                  : "text-foreground hover:bg-accent/60",
+              )}
+            >
+              <span className="min-w-0 flex-1 truncate">{criterion.id}</span>
+              <VerdictBadge verdict={criterion.verdict} compact iconOnly />
+            </Link>
+          </RecordedTooltip>
+          {critDesc && <RecordedLine text={critDesc} />}
+        </div>
       </div>
       {open && (
         <div
-          className="ml-8 space-y-0.5 border-l pl-3 pt-0.5"
+          className="ml-5 space-y-0.5 border-l pl-2 pt-0.5 md:ml-6"
           data-testid="check-children"
         >
           {lifecycle.filter((block) => block.phase === "setup" && lifecycleAtCriterion(block, criterion.id)).map((block) => (
@@ -351,80 +344,73 @@ function TreeGroup({
                 });
               };
               return (
-                <Link
-                  key={node.key}
-                  data-flow-invocation={flow?.invocation}
-                  data-flow-name={flow?.name}
-                  to={{
-                    pathname: checkHref(runId, criterion.id, chk.id),
-                    search: `?${stepSearch.toString()}`,
-                  }}
-                  aria-label={label}
-                  title={label}
-                  aria-current={activeStep === key ? "step" : undefined}
-                  onKeyDown={(event) => {
-                    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-                    event.preventDefault();
-                    moveByKeyboard(event.key === "ArrowDown" ? 1 : -1);
-                  }}
-                  className={cn(
-                    "flex min-w-0 items-center gap-2 rounded px-2 py-1 text-xs",
-                    activeStep === key
-                      ? "bg-accent font-medium text-accent-foreground"
-                      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                  )}
-                >
-                  <span className="min-w-0 flex-1 truncate">{label}</span>
-                  {typeof started.session === "string" && (
-                    <Badge variant="outline" data-testid="step-session">
-                      {started.session}
-                    </Badge>
-                  )}
-                  {layer && (
-                    <Badge
-                      variant="outline"
-                      className="px-1.5 font-mono text-[0.65rem]"
-                      data-testid="step-layer"
-                    >
-                      {layer}
-                    </Badge>
-                  )}
-                  <VerdictBadge verdict={verdict} compact />
-                </Link>
+                <RecordedTooltip key={node.key} text={[label, layer, started.session].filter(Boolean).join(" · ")}>
+                  <Link
+                    data-flow-invocation={flow?.invocation}
+                    data-flow-name={flow?.name}
+                    to={{
+                      pathname: checkHref(runId, criterion.id, chk.id),
+                      search: `?${stepSearch.toString()}`,
+                    }}
+                    aria-label={label}
+                    aria-current={activeStep === key ? "step" : undefined}
+                    onKeyDown={(event) => {
+                      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                      event.preventDefault();
+                      moveByKeyboard(event.key === "ArrowDown" ? 1 : -1);
+                    }}
+                    className={cn(
+                      "flex min-h-11 min-w-0 items-center gap-1.5 rounded px-1.5 text-sm md:min-h-7",
+                      activeStep === key
+                        ? "bg-accent font-medium text-accent-foreground"
+                        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{label}</span>
+                    {typeof started.session === "string" && (
+                      <Badge variant="ghost" className="max-w-20 px-0.5" data-testid="step-session">
+                        <UserRound aria-hidden="true" /><span className="truncate">{started.session}</span>
+                      </Badge>
+                    )}
+                    {layer && (
+                      <Badge
+                        variant="ghost"
+                        className="px-0.5 font-mono"
+                        data-testid="step-layer"
+                      >
+                        <Layers aria-hidden="true" />{layer}
+                      </Badge>
+                    )}
+                    <VerdictBadge verdict={verdict} compact iconOnly />
+                  </Link>
+                </RecordedTooltip>
               );
             };
             return (
               <div key={chk.id}>
-              <Link
-                to={summarySelection
-                  ? { search: new URLSearchParams({ check: `${criterion.id}::${chk.id}` }).toString() }
-                  : checkHref(runId, criterion.id, chk.id)}
-                // The accessible name must be exactly the check id — the
-                // self-verification VD locates `role: link, name: <id>`.
-                aria-label={chk.id}
-                aria-current={active ? "page" : undefined}
-                title={chkDesc}
-                className={cn(
-                  "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
-                  active
-                    ? "bg-accent font-medium text-accent-foreground"
-                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{chk.id}</span>
-                  {chkDesc && (
-                    <span className="block break-words text-[0.9375rem] text-muted-foreground">
-                      {chkDesc}
-                    </span>
-                  )}
-                </span>
-                <VerdictBadge
-                  verdict={chk.verdict}
-                  compact
-                  className="max-w-24 truncate"
-                />
-              </Link>
+              <div className="tree-row-label">
+                <RecordedTooltip text={chk.id}>
+                  <Link
+                    to={summarySelection
+                      ? { search: new URLSearchParams({ check: `${criterion.id}::${chk.id}` }).toString() }
+                      : checkHref(runId, criterion.id, chk.id)}
+                    // The accessible name must be exactly the check id — the
+                    // self-verification VD locates `role: link, name: <id>`.
+                    aria-label={chk.id}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex min-h-11 items-center gap-1.5 rounded-md px-1.5 text-sm transition-colors md:min-h-7",
+                      active
+                        ? "bg-accent font-medium text-accent-foreground"
+                        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{chk.id}</span>
+                    <VerdictBadge verdict={chk.verdict} compact iconOnly />
+                  </Link>
+                </RecordedTooltip>
+                {chkDesc && <RecordedLine text={chkDesc} />}
+              </div>
               {lifecycle.some((block) => block.phase === "setup" && lifecycleAtCheck(block, criterion.id, chk.id)) && (
                 <div className="ml-3 border-l pl-2">
                   {lifecycle.filter((block) => block.phase === "setup" && lifecycleAtCheck(block, criterion.id, chk.id)).map((block) => (
@@ -556,13 +542,14 @@ export function RunTree({
                   type="button"
                   size="sm"
                   variant={active ? "secondary" : "outline"}
-                  className="h-7 rounded-full px-2.5 capitalize"
+                  className="h-11 rounded-full px-2 capitalize md:h-7"
                   aria-pressed={active}
                   aria-label={`${status}, ${counts[status]} check${counts[status] === 1 ? "" : "s"}`}
                   data-testid={`suite-filter-${status}`}
                   onClick={() => toggleStatus(status)}
                 >
-                  {status}
+                  {status === "pass" ? <CircleCheck aria-hidden="true" /> :
+                    status === "fail" ? <CircleX aria-hidden="true" /> : status}
                   <Badge variant={status} className="min-w-5 px-1 tabular-nums">
                     {counts[status]}
                   </Badge>
@@ -576,7 +563,7 @@ export function RunTree({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="size-7"
+                className="size-11 md:size-7"
                 aria-label="Expand all criteria"
                 title="Expand all criteria"
                 onClick={() => setCollapsed(new Set())}
@@ -587,7 +574,7 @@ export function RunTree({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="size-7"
+                className="size-11 md:size-7"
                 aria-label="Collapse all criteria"
                 title="Collapse all criteria"
                 onClick={() => setCollapsed(new Set(tree.map((group) => group.criterion.id)))}
@@ -791,11 +778,8 @@ function useFirstFailure(run: RunDetail): BandFailure | null {
   };
 }
 
-// The run header's verdict band (#563, compact-only since #694): one line
-// with the verdict mark and word, verification, run number, tally,
-// duration and finish time, plus a truncated first-failure line on fail.
-// Brand §8: no gradients, shadows or glows; monochrome apart from the
-// verdict colour.
+// Keep the run identity and its metadata in separate lines so the latter
+// stays together even when a long verification name wraps.
 export function VerdictBand({
   run,
   connection,
@@ -810,12 +794,11 @@ export function VerdictBand({
     run.status !== "running" && run.verdict?.startsWith("inconclusive:")
       ? run.verdict.slice("inconclusive:".length)
       : null;
-  const finished =
-    run.status === "running"
-      ? null
-      : utcStamp(finishedAt(run.started_at, run.duration_ms));
-  const started = utcStamp(run.started_at);
-  const stamp = finished ?? started;
+  const finish = run.status === "running" ? null : finishedAt(run.started_at, run.duration_ms);
+  const finishIsValid = finish !== null && !Number.isNaN(finish.getTime());
+  const startIsValid = run.started_at !== null && !Number.isNaN(Date.parse(run.started_at));
+  const stamp = finishIsValid ? finish : startIsValid ? run.started_at : null;
+  const tally = criteriaTally(run);
   return (
     <div data-testid="verdict-band" className="min-w-0">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -844,36 +827,40 @@ export function VerdictBand({
             {runNumberLabel(run)}
           </span>
         </h2>
-        <CopyRunId runId={run.run_id} />
-        <span
-          data-testid="verdict-summary"
-          className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground"
-        >
-          <span aria-hidden="true">·</span>
-          <span className="font-medium text-foreground">{criteriaTally(run)}</span>
-          {run.status !== "running" && run.duration_ms != null && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">took {formatDuration(run.duration_ms)}</span>
-            </>
-          )}
-          {stamp && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums" data-testid="verdict-time">
-                {finished ? "finished " : "started "}
-                <time dateTime={stamp.iso} title={stamp.iso}>
-                  {stamp.text}
-                </time>
-              </span>
-            </>
-          )}
-        </span>
+        <CopyRunId runId={run.run_id} className="pointer-coarse:size-11" />
+        {["aborted", "orphaned"].includes(run.status) && run.verdict !== null && <StatusBadge status={run.status} />}
         <CiContext branch={run.branch} pr={run.pr} ci_url={run.ci_url} />
         {run.status === "running" && (
           <span className="text-xs text-muted-foreground">{connection}</span>
         )}
       </div>
+      <div
+        data-testid="verdict-summary"
+        className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[0.9375rem] text-muted-foreground"
+      >
+        <span className="font-medium text-foreground">
+          {tally.count}{tally.total > 0 && <span className="sr-only"> passed</span>}
+        </span>
+        {run.status !== "running" && run.duration_ms != null && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">
+              <span className="sr-only">Duration </span>{formatDuration(run.duration_ms)}
+            </span>
+          </>
+        )}
+        {stamp && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="min-w-0" data-testid="verdict-time">
+              <RecordedTimestamp value={stamp} label={finishIsValid ? "Finished" : "Started"} />
+            </span>
+          </>
+        )}
+      </div>
+      {tally.lifecycleFailures && (
+        <p className="text-[0.9375rem] text-muted-foreground">{tally.lifecycleFailures}</p>
+      )}
       {showFirstFailure && <FirstFailureLink run={run} />}
     </div>
   );

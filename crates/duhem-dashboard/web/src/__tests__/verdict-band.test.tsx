@@ -4,7 +4,7 @@
 // or required cleanup. Every case here was checked by breaking the
 // component first.
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -18,7 +18,6 @@ import {
   firstFailedAssertion,
   firstFailedCheck,
   firstFailedLifecycle,
-  utcStamp,
   verdictWord,
 } from "../verdict-band";
 
@@ -165,12 +164,12 @@ describe("verdict band derivations", () => {
   });
 
   it("tallies passing criteria", () => {
-    expect(criteriaTally(FAILING)).toBe("1 of 4 criteria pass");
-    expect(criteriaTally(run())).toBe("2 of 2 criteria pass");
-    expect(criteriaTally(run({ criteria: [{ id: "AC-1", verdict: "fail", checks: [] }] }))).toBe(
-      "0 of 1 criterion passes",
+    expect(criteriaTally(FAILING).count).toBe("1/4 criteria");
+    expect(criteriaTally(run()).count).toBe("2/2 criteria");
+    expect(criteriaTally(run({ criteria: [{ id: "AC-1", verdict: "fail", checks: [] }] })).count).toBe(
+      "0/1 criterion",
     );
-    expect(criteriaTally(run({ criteria: [] }))).toBe("No criteria recorded");
+    expect(criteriaTally(run({ criteria: [] })).count).toBe("No criteria recorded");
     expect(criteriaTally(run({
       criteria: [],
       children: [{
@@ -181,24 +180,24 @@ describe("verdict band derivations", () => {
         duration_ms: 50,
         check_totals: { pass: 0, fail: 1, inconclusive: 0, pending: 0, total: 1 },
       }],
-    }))).toBe("0 of 1 run passes");
+    })).count).toBe("0/1 run");
   });
 
   it("names a failed required cleanup and a failed setup after the body tally", () => {
-    expect(criteriaTally(CLEANUP_FAILED)).toBe("1 of 1 criterion passes · required cleanup failed");
+    expect(criteriaTally(CLEANUP_FAILED)).toEqual({ count: "1/1 criterion", total: 1, lifecycleFailures: "required cleanup failed" });
     expect(criteriaTally(run({
       lifecycle: [
         block("teardown", "failed", { cleanup_policy: "required" }),
         block("teardown", "aborted", { cleanup_policy: "required" }),
       ],
-    }))).toBe("2 of 2 criteria pass · 2 required cleanups failed");
-    expect(criteriaTally(run({ criteria: [], lifecycle: [block("setup", "failed")] }))).toBe(
-      "No criteria recorded · setup failed",
-    );
+    })).lifecycleFailures).toBe("2 required cleanups failed");
+    expect(criteriaTally(run({ criteria: [], lifecycle: [block("setup", "failed")] }))).toEqual({
+      count: "No criteria recorded", total: 0, lifecycleFailures: "setup failed",
+    });
     // Diagnostic cleanup is evidence only; it does not gate the run.
     expect(criteriaTally(run({
       lifecycle: [block("teardown", "failed", { cleanup_policy: "diagnostic_only" })],
-    }))).toBe("2 of 2 criteria pass");
+    })).lifecycleFailures).toBe("");
   });
 
   it("finds the first failed setup or required cleanup in recorded order", () => {
@@ -259,33 +258,35 @@ describe("verdict band derivations", () => {
 });
 
 describe("verdict band timestamps", () => {
-  it("stamps a fixed UTC minute whatever the input offset", () => {
-    expect(utcStamp("2026-09-27T14:24:59.900Z")).toEqual({
-      text: "2026-09-27 14:24 UTC",
-      iso: "2026-09-27T14:24:59.900Z",
-    });
-    expect(utcStamp("2026-09-27T23:24:00+09:00")?.text).toBe("2026-09-27 14:24 UTC");
-    expect(utcStamp(null)).toBeNull();
-    expect(utcStamp("not a date")).toBeNull();
-  });
-
-  it("shows the finished time in UTC with the full ISO timestamp in the title", () => {
+  it("shows the compact finish time and exposes the full timestamp on activation", () => {
     stubFetch();
     renderBand(run());
     const time = screen.getByTestId("verdict-time");
-    expect(time.textContent).toBe("finished 2026-07-22 14:03 UTC");
     const stamp = time.querySelector("time");
     // Finish = started_at + RunDetail.duration_ms (1200 ms in this fixture).
-    expect(stamp?.getAttribute("title")).toBe("2026-07-22T14:03:01.200Z");
-    expect(stamp?.getAttribute("datetime")).toBe("2026-07-22T14:03:01.200Z");
+    const finish = "2026-07-22T14:03:01.200Z";
+    expect(stamp?.getAttribute("datetime")).toBe(finish);
+    expect(stamp?.textContent).toBe(new Date(finish).toLocaleString(undefined, {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).replace(", ", " "));
+    fireEvent.click(screen.getByRole("button", { name: /finished timestamp/i }));
+    expect(screen.getByRole("dialog", { name: "Finished" }).textContent).toContain("01.200");
   });
 
-  it("falls back to the started time in the same format", () => {
+  it("falls back to the recorded start when finish is unavailable", () => {
     stubFetch();
     renderBand(run({ verdict: null, status: "running" }));
     const time = screen.getByTestId("verdict-time");
-    expect(time.textContent).toBe("started 2026-07-22 14:03 UTC");
-    expect(time.querySelector("time")?.getAttribute("title")).toBe("2026-07-22T14:03:00.000Z");
+    expect(time.querySelector("time")?.getAttribute("datetime")).toBe("2026-07-22T14:03:00.000Z");
+    expect(screen.getByRole("button", { name: /started timestamp/i })).toBeTruthy();
+  });
+
+  it("omits the time for missing or invalid run header timestamps", () => {
+    stubFetch();
+    const { rerender } = renderBand(run({ started_at: null }));
+    expect(screen.queryByTestId("verdict-time")).toBeNull();
+    rerender(<MemoryRouter><VerdictBand run={run({ started_at: "not a date" })} connection="connected" /></MemoryRouter>);
+    expect(screen.queryByTestId("verdict-time")).toBeNull();
   });
 });
 
@@ -306,9 +307,9 @@ describe("VerdictBand", () => {
     expect(mark?.getAttribute("data-verdict")).toBe("pass");
     expect(mark?.getAttribute("class")).toContain("size-5");
     const summary = screen.getByTestId("verdict-summary");
-    expect(summary.textContent).toContain("2 of 2 criteria pass");
-    expect(summary.textContent).toContain("took 1.2s");
-    expect(summary.textContent).toContain("finished");
+    expect(summary.textContent).toContain("2/2 criteria passed");
+    expect(summary.textContent).toContain("Duration 1.2s");
+    expect(summary.querySelector(".lucide-flag")).toBeNull();
     expect(screen.queryByTestId("first-failure")).toBeNull();
   });
 
@@ -371,8 +372,8 @@ describe("VerdictBand", () => {
     expect(screen.getByTestId("verdict-band").textContent).toContain("connected");
     expect(screen.getByTestId("verdict-band").querySelector("svg")?.getAttribute("data-verdict")).toBe("running");
     const summary = screen.getByTestId("verdict-summary").textContent ?? "";
-    expect(summary).not.toContain("took");
-    expect(summary).toContain("started");
+    expect(summary).not.toContain("Duration");
+    expect(screen.getByRole("button", { name: /started timestamp/i })).toBeTruthy();
   });
 
   it("names the run by verification and number, the ULID in its tooltip", () => {
@@ -391,9 +392,8 @@ describe("VerdictBand", () => {
     const fetchMock = stubFetch();
     renderBand(CLEANUP_FAILED);
     expect(screen.getByTestId("verdict-word").textContent).toBe("Failed");
-    expect(screen.getByTestId("verdict-summary").textContent).toContain(
-      "1 of 1 criterion passes · required cleanup failed",
-    );
+    expect(screen.getByTestId("verdict-summary").textContent).toContain("1/1 criterion passed");
+    expect(screen.getByText("required cleanup failed", { exact: true })).toBeTruthy();
     const line = screen.getByTestId("first-failure");
     expect(line.getAttribute("href")).toBe(
       `/run/R1/lifecycle/${encodeURIComponent(lifecycleKey(CLEANUP_FAILED.lifecycle![1]))}`,
@@ -454,7 +454,7 @@ describe("RunScaffold verdict band", () => {
     stubFetch();
     renderScaffold();
     await waitFor(() =>
-      expect(screen.getByTestId("verdict-summary").textContent).toContain("took 1.2s"),
+      expect(screen.getByTestId("verdict-summary").textContent).toContain("Duration 1.2s"),
     );
   });
 });

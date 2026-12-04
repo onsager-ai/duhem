@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Routes } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import type { TraceEvent } from "../api";
@@ -66,7 +66,16 @@ it("pins the no-loop timeline markup", () => {
 it("pins the no-loop sidebar links and selection", async () => {
   const view = report(undefined, "after");
   await screen.findByRole("link", { name: "after" });
-  expect(screen.getByTestId("step-children").innerHTML).toMatchSnapshot();
+  const rail = within(screen.getByTestId("step-children"));
+  const links = rail.getAllByRole("link");
+  expect(links).toHaveLength(3);
+  for (const [index, name] of ["before", "loop", "after"].entries()) {
+    const link = rail.getByRole("link", { name });
+    expect(links[index]).toBe(link);
+    expect(link.getAttribute("href")).toBe(`/run/r/check/AC-1%3A%3AC?step=${name}`);
+    expect(link.getAttribute("aria-current")).toBe(name === "after" ? "step" : null);
+    expect(link.querySelector('[data-variant="pass"]')?.textContent).toBe("pass");
+  }
   const selected = view.container.querySelectorAll(".step-selected");
   expect(selected).toHaveLength(1);
   expect(selected[0].getAttribute("data-step-index")).toBe("2");

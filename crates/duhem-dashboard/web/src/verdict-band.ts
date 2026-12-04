@@ -27,37 +27,30 @@ export function verdictWord(
   return { word: "No verdict", tone: "none" };
 }
 
-/** Count passing criteria for leaves or passing direct children for
- *  parents, then name failed setup and required cleanup: those decide the
- *  gate too, so "1 of 1 criterion passes" alone would contradict a
- *  failed run (#694). */
-export function criteriaTally(run: Pick<RunDetail, "criteria" | "children" | "lifecycle">): string {
+/** Count passing criteria or direct child runs, and surface lifecycle failures
+ *  that can overrule a passing body (#694). */
+export function criteriaTally(run: Pick<RunDetail, "criteria" | "children" | "lifecycle">) {
+  const children = run.children ?? [];
+  const outcomes = children.length > 0 ? children : run.criteria;
+  const total = outcomes.length;
+  const passed = outcomes.filter((outcome) => outcome.verdict === "pass").length;
+  const unit = children.length > 0
+    ? (total === 1 ? "run" : "runs")
+    : (total === 1 ? "criterion" : "criteria");
   const failures = lifecycleFailures(run);
-  const suffix = [
-    countPhrase(failures.setup.length, "setup failed", "setups failed"),
-    countPhrase(failures.requiredCleanup.length, "required cleanup failed", "required cleanups failed"),
-  ]
-    .filter(Boolean)
-    .map((part) => ` · ${part}`)
-    .join("");
-  return bodyTally(run) + suffix;
+  return {
+    count: total ? `${passed}/${total} ${unit}` : "No criteria recorded",
+    total,
+    lifecycleFailures: [
+      countPhrase(failures.setup.length, "setup failed", "setups failed"),
+      countPhrase(failures.requiredCleanup.length, "required cleanup failed", "required cleanups failed"),
+    ].filter(Boolean).join(" · "),
+  };
 }
 
 function countPhrase(count: number, one: string, many: string): string {
   if (count === 0) return "";
   return count === 1 ? one : `${count} ${many}`;
-}
-
-function bodyTally(run: Pick<RunDetail, "criteria" | "children">): string {
-  const children = run.children ?? [];
-  if (children.length > 0) {
-    const passed = children.filter((child) => child.verdict === "pass").length;
-    return `${passed} of ${children.length} ${children.length === 1 ? "run passes" : "runs pass"}`;
-  }
-  const total = run.criteria.length;
-  if (total === 0) return "No criteria recorded";
-  const passing = run.criteria.filter((c) => c.verdict === "pass").length;
-  return `${passing} of ${total} ${total === 1 ? "criterion passes" : "criteria pass"}`;
 }
 
 /** Wall-clock finish: start + recorded duration. Null while running or
@@ -70,18 +63,6 @@ export function finishedAt(
   const start = Date.parse(startedAt);
   if (Number.isNaN(start)) return null;
   return new Date(start + durationMs);
-}
-
-/** A fixed, locale- and timezone-independent stamp to the minute —
- *  `2026-09-27 14:24 UTC` — so a shared screenshot reads the same for
- *  every viewer; `iso` is the full timestamp for a tooltip. Null for a
- *  missing or unparseable value. */
-export function utcStamp(value: Date | string | null): { text: string; iso: string } | null {
-  if (value === null) return null;
-  const date = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(date.getTime())) return null;
-  const iso = date.toISOString();
-  return { text: `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`, iso };
 }
 
 /** The first check the judge recorded as `fail`, in criteria → check

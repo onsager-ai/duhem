@@ -244,7 +244,7 @@ describe("run report tree", () => {
     );
     expect(
       screen.getAllByTestId("check-children").every((group) =>
-        group.className.includes("ml-8"),
+        group.classList.contains("md:ml-6"),
       ),
     ).toBe(true);
     expect(
@@ -389,6 +389,7 @@ describe("run report tree", () => {
     expect(screen.getByTestId("checks-pass").textContent).toContain("2");
     expect(screen.getByTestId("checks-fail").textContent).toContain("1");
     expect(screen.getByTestId("checks-inconclusive").textContent).toContain("1");
+    expect(screen.queryByRole("img", { name: /^(Checks|Criteria):/ })).toBeNull();
   });
 
   it("labels criterion counts separately when a criterion has no checks", async () => {
@@ -511,12 +512,11 @@ describe("run report tree", () => {
     expect(
       screen.getAllByTestId("step-layer").some((badge) => badge.textContent === "ui"),
     ).toBe(true);
-    // #436: the rail step link truncates and had no hover fallback at
-    // all — `title` now mirrors its (unchanged) `aria-label`, so a
-    // truncated label is still readable on hover, without touching the
-    // accessible name itself.
-    expect(step.getAttribute("title")).toBe("open-page");
-    expect(step.getAttribute("title")).toBe(step.getAttribute("aria-label"));
+    // #436: the focus and hover disclosure shares the same anchor as the
+    // deep link. Its text must leave the recorded accessible name intact.
+    expect(step.dataset.slot).toBe("tooltip-trigger");
+    expect(step.getAttribute("aria-label")).toBe("open-page");
+    expect(step.getAttribute("href")).toBe("/run/R1/check/AC-5%3A%3AAC-5.1?step=open-page");
   });
 
   it("scrolls rail selections below small and large measured sticky contexts", async () => {

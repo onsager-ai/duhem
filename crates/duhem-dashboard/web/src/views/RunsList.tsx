@@ -549,7 +549,7 @@ export default function RunsList() {
           })}
         </div>
 
-        <div className="flex items-center gap-1" aria-label="status filters">
+        <div className="flex flex-wrap items-center gap-1" aria-label="status filters">
           {STATUS_CHIPS.map((chip) => {
             const on = statuses.includes(chip);
             return (

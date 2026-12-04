@@ -190,8 +190,7 @@
   }
 }
 
-/* The dashboard's overview and verification index share the same
-   table layout. Labels stay alongside values when space is limited. */
+/* Overview and verification history place the supporting card beside the list when it fits. */
 .dashboard-with-aside {
   display: grid;
   align-items: start;
@@ -204,67 +203,73 @@
   }
 }
 
-.dashboard-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: start;
+.dashboard-compact-row {
+  display: flex;
+  min-width: 0;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: var(--onsager-space-2);
   font-size: var(--onsager-font-size-control);
-  overflow-wrap: anywhere;
 }
 
-.dashboard-table th,
-.dashboard-table td {
-  padding: var(--onsager-space-2);
-  text-align: start;
-}
-
-.dashboard-table thead th {
-  border-bottom-width: 1px;
-  color: var(--muted-foreground);
-  font-weight: 500;
-}
-
-.dashboard-table tbody tr + tr {
-  border-top-width: 1px;
-}
-
-.dashboard-table tr[data-selected="true"] {
+.dashboard-compact-row[data-selected="true"] {
   background: var(--secondary);
 }
 
-.dashboard-cell-label {
+.dashboard-row-link {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  min-height: 1.75rem;
+}
+
+.tree-row-label {
+  display: flex;
+  align-items: start;
+  flex: 1;
+  min-width: 0;
+}
+
+.tree-row-label > a {
+  flex: auto;
+}
+
+.tree-row-label > .recorded-line {
+  flex: 1 1 9rem;
+}
+
+.tree-row-label > .recorded-line > summary {
+  min-height: 1.75rem;
+}
+
+.tree-row-label > .recorded-line[open] {
+  flex-basis: 100%;
+}
+
+.tree-row-label:has(.recorded-line[open]) {
+  flex-wrap: wrap;
+}
+
+.recorded-line > summary::-webkit-details-marker {
   display: none;
 }
 
-.dashboard-table [data-slot="badge"] {
-  max-width: 100%;
-  white-space: normal;
+.recorded-line[open] > summary svg {
+  transform: rotate(90deg);
 }
 
-@media (max-width: 620px) {
-  .dashboard-table thead {
-    position: absolute;
-    overflow: hidden;
-    clip-path: inset(50%);
+@media (any-pointer: coarse) {
+  .dashboard-row-link, .recorded-line > summary, .tree-row-label > .recorded-line > summary {
+    min-height: 44px;
   }
 
-  .dashboard-table,
-  .dashboard-table tbody,
-  .dashboard-table tr,
-  .dashboard-table th,
-  .dashboard-table td {
-    display: block;
+  .dashboard-compact-row .dashboard-row-link {
+    min-width: 44px;
   }
 
-  .dashboard-table td {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
-    gap: var(--onsager-space-2);
-  }
-
-  .dashboard-cell-label {
-    display: inline;
-    color: var(--muted-foreground);
+  .dashboard-run-links {
+    min-width: calc(88px + var(--spacing) * 1.5);
   }
 }
 

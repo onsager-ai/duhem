@@ -249,7 +249,7 @@ function TreeGroup({
       <span className="min-w-0 flex-1">
         <span className="block truncate">{criterion.id}</span>
         {critDesc && (
-          <span className="block truncate text-xs font-normal text-muted-foreground">
+          <span className="block break-words text-[0.9375rem] font-normal text-muted-foreground">
             {critDesc}
           </span>
         )}
@@ -262,7 +262,7 @@ function TreeGroup({
     </>
   );
   return (
-    <div className="md:-mb-14" data-filter-context={contextOnly ? "true" : undefined}>
+    <div className={summarySelection ? undefined : "md:-mb-14"} data-filter-context={contextOnly ? "true" : undefined}>
       <div
         className="criterion-tree-parent flex min-w-0 items-start gap-0.5 md:sticky md:top-0 md:z-10 md:bg-background/95 md:backdrop-blur"
         data-testid="criterion-parent"
@@ -414,7 +414,7 @@ function TreeGroup({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{chk.id}</span>
                   {chkDesc && (
-                    <span className="block truncate text-xs text-muted-foreground/80">
+                    <span className="block break-words text-[0.9375rem] text-muted-foreground">
                       {chkDesc}
                     </span>
                   )}
@@ -900,14 +900,21 @@ export function FirstFailureLink({ run }: { run: RunDetail }) {
           <span className="font-mono font-medium text-foreground">{first.checkId}</span>
           {first.failure?.expected !== undefined ? (
             <>
-              {" "}<span className="text-muted-foreground">expected</span>{" "}
-              <code data-testid="first-failure-expected" className="font-mono text-foreground">
-                {first.failure.expected}
-              </code>{" "}
-              <span className="text-muted-foreground">observed</span>{" "}
-              <code data-testid="first-failure-observed" className="font-mono text-fail">
-                {first.failure.observed}
-              </code>
+              {" "}
+              <span className="first-failure-values">
+                <span className="first-failure-value">
+                  <span className="text-muted-foreground">expected</span>{" "}
+                  <code data-testid="first-failure-expected" className="font-mono text-foreground">
+                    {first.failure.expected}
+                  </code>
+                </span>{" "}
+                <span className="first-failure-value">
+                  <span className="text-muted-foreground">observed</span>{" "}
+                  <code data-testid="first-failure-observed" className="font-mono text-fail">
+                    {first.failure.observed}
+                  </code>
+                </span>
+              </span>
             </>
           ) : first.failure?.reason !== undefined ? (
             <>

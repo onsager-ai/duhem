@@ -364,7 +364,7 @@ export interface CheckSummaryModel {
   /** Plain-language "what happened" line. */
   headline: string;
   /** For a non-pass, each recorded rule and its mechanical outcome. */
-  failing: { expr?: string; detail: string }[];
+  failing: { number: number; expr?: string; detail: string }[];
 }
 
 /**
@@ -374,12 +374,13 @@ export interface CheckSummaryModel {
  */
 export function summarizeCheck(detail: CheckDetail): CheckSummaryModel {
   const assertions = detail.timeline.filter((e) => e.kind === "assertion_evaluated");
-  const failing = assertions
-    .filter((e) => str(e.state) !== "pass")
-    .map((e) => ({
-      expr: str(e.expr),
-      detail: str(e.detail) || str(e.state) || "no detail recorded",
-    }));
+  const failing = assertions.flatMap((event, index) =>
+    str(event.state) === "pass" ? [] : [{
+      number: index + 1,
+      expr: str(event.expr),
+      detail: str(event.detail) || str(event.state) || "no detail recorded",
+    }],
+  );
 
   const v = detail.verdict;
   let headline: string;

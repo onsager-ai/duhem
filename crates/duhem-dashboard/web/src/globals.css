@@ -312,3 +312,29 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.run-first-failure .first-failure-values {
+  display: grid;
+  gap: var(--onsager-space-2);
+  margin-top: var(--onsager-space-2);
+}
+
+.run-first-failure .first-failure-value {
+  display: grid;
+  gap: var(--onsager-space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-radius: var(--onsager-radius-control);
+  background: var(--card);
+  padding: var(--onsager-space-2) var(--onsager-space-3);
+}
+
+.run-first-failure .first-failure-value > span {
+  text-transform: capitalize;
+}
+
+@media (min-width: 640px) {
+  .run-first-failure .first-failure-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

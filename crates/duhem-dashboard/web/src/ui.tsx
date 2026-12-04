@@ -54,9 +54,7 @@ export function VerdictBadge({
     >
       {Icon && <Icon aria-hidden="true" />}
       {family === "inconclusive" && (
-        <span aria-hidden="true" className="inline-grid size-3 shrink-0 place-items-center rounded-[3px] border text-[10px] leading-none">
-          ?
-        </span>
+        <span aria-hidden="true" className="inline-grid size-3 shrink-0 place-items-center rounded-[3px] border text-[10px] leading-none before:content-['?']" />
       )}
       {compact ? family : verdict}
     </Badge>

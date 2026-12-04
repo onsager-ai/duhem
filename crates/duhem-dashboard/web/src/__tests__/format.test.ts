@@ -452,11 +452,14 @@ describe("summarizeCheck", () => {
 
   it("surfaces the failing assertion's recorded cause on a fail", () => {
     const s = summarizeCheck(
-      check("fail", [ev("assertion_evaluated", { state: "fail", detail: "actual false, expected true" })]),
+      check("fail", [
+        ev("assertion_evaluated", { state: "pass" }),
+        ev("assertion_evaluated", { state: "fail", detail: "actual false, expected true" }, 2),
+      ]),
     );
     expect(s.headline).toContain("failed");
     expect(s.failing).toEqual([
-      { expr: undefined, detail: "actual false, expected true" },
+      { number: 2, expr: undefined, detail: "actual false, expected true" },
     ]);
   });
 

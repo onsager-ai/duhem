@@ -112,7 +112,7 @@ export default function Overview() {
         <StatCard
           label="Total runs"
           value={s.total}
-          hint={`${s.verifications} verifications`}
+          hint={`${s.verifications} verification${s.verifications === 1 ? "" : "s"}`}
           icon={ListChecks}
         />
       </div>
@@ -158,7 +158,7 @@ export default function Overview() {
             <CardTitle className="text-lg">Recent trend</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4 px-4">
-            <VerdictTrend trend={s.trend} />
+            <VerdictTrend trend={s.trend} className="gap-1 [&>span]:h-2 [&>span]:flex-1" />
             <dl className="mt-1 space-y-1.5">
               <TrendRow tone="bg-pass" label="Pass" value={s.pass} />
               <TrendRow tone="bg-fail" label="Fail" value={s.fail} />

@@ -652,6 +652,8 @@ li.ev.step-group > details > summary {
 .step-obs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.25rem; }
 .obs-chip {
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.4rem;
   padding: 0.12rem 0.5rem;
@@ -665,6 +667,7 @@ li.ev.step-group > details > summary {
   letter-spacing: 0.03em;
   color: var(--lg-muted);
 }
+.obs-k, .obs-v { min-width: 0; overflow-wrap: anywhere; }
 .obs-v { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.8rem; color: var(--text); }
 .obs-chip.tone-ok { border-color: color-mix(in oklab, var(--pass) 40%, var(--lg-border)); }
 .obs-chip.tone-ok .obs-v { color: var(--pass); }

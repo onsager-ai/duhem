@@ -139,9 +139,9 @@ export function CheckSummary({ detail }: { detail: CheckDetail }) {
       )}
       {summary.failing.length > 0 && (
         <ol className="summary-failing">
-          {summary.failing.map((failure, i) => (
-            <li key={i} className="failure-card">
-              <span className="failure-index">Assertion {i + 1}</span>
+          {summary.failing.map((failure) => (
+            <li key={failure.number} className="failure-card">
+              <span className="failure-index">Assertion {failure.number}</span>
               <FailureBreakdown detail={failure.detail} expr={failure.expr} />
             </li>
           ))}

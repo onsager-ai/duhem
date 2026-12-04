@@ -61,7 +61,7 @@ export default function VerificationsList() {
                   <th scope="col">Latest verdict</th>
                   <th scope="col">State</th>
                   <th scope="col">Runs</th>
-                  <th scope="col">Latest run</th>
+                  <th scope="col" className="dashboard-date-column">Latest run</th>
                 </tr>
               </thead>
               <tbody>

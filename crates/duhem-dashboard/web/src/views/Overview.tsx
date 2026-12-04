@@ -94,7 +94,7 @@ export default function Overview() {
                   <th scope="col">Run</th>
                   <th scope="col">Verdict</th>
                   <th scope="col">State</th>
-                  <th scope="col">Started</th>
+                  <th scope="col" className="dashboard-date-column">Started</th>
                 </tr>
               </thead>
               <tbody>

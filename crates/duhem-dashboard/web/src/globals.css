@@ -224,6 +224,10 @@
   font-weight: 500;
 }
 
+.dashboard-table .dashboard-date-column {
+  width: 12rem;
+}
+
 .dashboard-table tbody tr + tr {
   border-top-width: 1px;
 }

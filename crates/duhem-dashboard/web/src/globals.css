@@ -259,9 +259,17 @@
   transform: rotate(90deg);
 }
 
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .dashboard-row-link, .recorded-line > summary, .tree-row-label > .recorded-line > summary {
     min-height: 44px;
+  }
+
+  .dashboard-compact-row .dashboard-row-link {
+    min-width: 44px;
+  }
+
+  .dashboard-run-links {
+    min-width: calc(88px + var(--spacing) * 1.5);
   }
 }
 

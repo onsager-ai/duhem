@@ -17,7 +17,7 @@ export function RecentRunRow({
   return (
     <li className="dashboard-compact-row">
       {linkVerification ? (
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="dashboard-run-links flex min-w-0 items-center gap-1.5">
           <RecordedTooltip text={run.verification}>
             <Link
               to={`/verification/${encodeURIComponent(run.verification)}`}
@@ -26,7 +26,7 @@ export function RecentRunRow({
               <span className="truncate">{run.verification}</span>
             </Link>
           </RecordedTooltip>
-          <RunNumberLink run={run} className="dashboard-row-link shrink-0 text-[0.9375rem] text-brand" />
+          <RunNumberLink run={run} className="dashboard-row-link shrink-0 justify-center text-[0.9375rem] text-brand" />
         </div>
       ) : (
         <RecordedTooltip text={name}>

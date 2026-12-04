@@ -78,6 +78,12 @@ inputs:
   runs_url:
     type: string
     default: http://127.0.0.1:7878/api/runs
+  first_page_url:
+    type: string
+    default: http://127.0.0.1:7878/api/runs?limit=1
+  overview_url:
+    type: string
+    default: http://127.0.0.1:7878/api/overview.json
   run_detail_url:
     type: string
     default: http://127.0.0.1:7878/api/runs/dashboard-fixture-run
@@ -135,6 +141,27 @@ criteria:
           - $steps.detail.outputs.body.criteria[0].verdict == "pass"
           - $steps.detail.outputs.body.criteria[0].checks[0].id == "AC-1.1"
           - $steps.detail.outputs.body.criteria[0].checks[0].verdict == "pass"
+
+      - id: AC-1.2
+        description: Read a one-root page with a continuation and verify the overview counts both recorded runs.
+        steps:
+          - id: first_page
+            uses: api/call
+            with:
+              method: GET
+              url: $inputs.first_page_url
+          - id: overview
+            uses: api/call
+            with:
+              method: GET
+              url: $inputs.overview_url
+        assertions:
+          - $steps.first_page.outputs.status == 200
+          - $steps.first_page.outputs.body[0].run_id == "dashboard-fixture-run"
+          - exists: $steps.first_page.outputs.headers.link
+          - $steps.overview.outputs.status == 200
+          - $steps.overview.outputs.body.total == 2
+          - $steps.overview.outputs.body.pass == 1
 
   - id: AC-2
     description: |

@@ -46,16 +46,39 @@ pub async fn export(reader: &EvidenceReader, out: &Path) -> anyhow::Result<Expor
     let list = reader.list().await?;
     write_file(out, "api/runs.json", &serde_json::to_vec_pretty(&list)?)?;
 
+    let overview = reader.overview().await?;
+    write_file(
+        out,
+        "api/overview.json",
+        &serde_json::to_vec_pretty(&overview)?,
+    )?;
+    write_file(
+        out,
+        "api/recent.json",
+        &serde_json::to_vec_pretty(&overview.recent)?,
+    )?;
+    let rollups = reader.verification_rollups().await?;
+    write_file(
+        out,
+        "api/verifications.json",
+        &serde_json::to_vec_pretty(&rollups)?,
+    )?;
+
     for run_id in all_run_ids(&list) {
         export_run(reader, out, &run_id, &mut stats).await?;
     }
 
-    // ② VD-over-time snapshots (#193): one history document per
-    // verification name on the list.
-    let mut names: Vec<String> = list.iter().map(|e| e.verification.clone()).collect();
-    names.sort();
-    names.dedup();
-    for name in names {
+    for name in rollups
+        .into_iter()
+        .filter(|row| row.runs > 0)
+        .map(|row| row.name)
+    {
+        let recent = reader.recent_runs(Some(&name), 12).await?;
+        write_file(
+            out,
+            &format!("api/verifications/{name}/recent.json"),
+            &serde_json::to_vec_pretty(&recent)?,
+        )?;
         if let Some(history) = reader.verification_history(&name).await? {
             write_file(
                 out,

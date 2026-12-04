@@ -52,8 +52,9 @@ pub use session::{
     SessionEvidence, SessionNetworkEntry, SessionPerformanceObservation, SessionStep, SessionVideo,
 };
 pub use store::{
-    CriterionHistoryEntry, ProjectSummary, RunLineage, RunMeta, RunRecord, RunScope, Span,
-    SqliteStore, Store, StoreError, TargetStatus, dashboard_addr_path, derive_run_status,
+    CriterionHistoryEntry, ProjectSummary, RunCursor, RunDisplayState, RunLineage, RunMeta,
+    RunOverviewCounts, RunRecord, RunRootFilter, RunScope, RunTreeFilter, Span, SqliteStore, Store,
+    StoreError, TargetStatus, VerificationRollup, dashboard_addr_path, derive_run_status,
     project_db_path, project_slug, state_root, verification_name,
 };
 pub use writer::{

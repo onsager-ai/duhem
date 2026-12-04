@@ -9,15 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { useRunsData } from "@/runs-context";
-import { computeStats } from "@/stats";
+import { fetchOverview } from "@/api";
+import { usePolledResource } from "@/hooks/use-polled-resource";
 
 export default function Overview() {
-  const { runs, error } = useRunsData();
+  const { data: s, error } = usePolledResource(fetchOverview);
 
   if (error) return <ErrorState error={error} />;
 
-  if (!runs) {
+  if (!s) {
     return (
       <div className="space-y-6">
         <PageHeader title="Overview" />
@@ -27,7 +27,7 @@ export default function Overview() {
     );
   }
 
-  const s = computeStats(runs);
+  const decided = s.pass + s.fail + s.inconclusive;
 
   if (s.total === 0) {
     return (
@@ -63,11 +63,11 @@ export default function Overview() {
             <div>
               <dt>Pass rate</dt>
               <dd>
-                {s.passRate === null ? "—" : (
+                {decided === 0 ? "—" : (
                   <>
-                    {Math.round(s.passRate * 100)}%{" "}
+                    {Math.round((s.pass / decided) * 100)}%{" "}
                     <span className="ml-1.5 text-[0.9375rem] font-normal text-muted-foreground">
-                      {s.pass}/{s.pass + s.fail + s.inconclusive} decided
+                      {s.pass}/{decided} decided
                     </span>
                   </>
                 )}
@@ -75,7 +75,7 @@ export default function Overview() {
             </div>
             <div>
               <dt>Failing verifications</dt>
-              <dd>{s.failingVerifications}/{s.verifications}</dd>
+              <dd>{s.failing_verifications}/{s.verifications}</dd>
             </div>
             <div>
               <dt>Running</dt>

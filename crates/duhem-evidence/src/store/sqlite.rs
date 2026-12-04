@@ -13,16 +13,20 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
-use sqlx::{Pool, Row, Sqlite};
+use sqlx::{Pool, QueryBuilder, Row, Sqlite};
 
 use crate::event::{Event, EventPayload, RunOrigin, RunStatus};
 use crate::writer::Sha256Hex;
 
 use super::{
-    CriterionHistoryEntry, ProjectSummary, RunLineage, RunMeta, RunRecord, RunScope, Span, Store,
-    StoreError, TargetStatus, derive_run_status, is_valid_sha256_hex, parse_verdict, verdict_token,
-    verification_key, verification_name,
+    CriterionHistoryEntry, ProjectSummary, RunCursor, RunLineage, RunMeta, RunRecord,
+    RunRootFilter, RunScope, Span, Store, StoreError, TargetStatus, derive_run_status,
+    is_valid_sha256_hex, parse_verdict, verdict_token, verification_key, verification_name,
 };
+
+mod dashboard;
+
+use super::{RunDisplayState, RunOverviewCounts, RunTreeFilter, VerificationRollup};
 
 /// RFC 3339 with exactly millisecond precision — the same shape the
 /// trace wire format pins (`event::ts_ms`).
@@ -90,6 +94,21 @@ impl SqliteStore {
             db_path,
             read_only: true,
         })
+    }
+
+    async fn legacy_verification_names(&self) -> Result<String, StoreError> {
+        // Pre-scoping databases contain runs without a verification dimension.
+        // Resolve each distinct legacy path with the same rule as the writer.
+        let paths: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT verification FROM runs WHERE verification_id IS NULL",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let names: Vec<_> = paths
+            .iter()
+            .map(|path| (path, verification_name(path)))
+            .collect();
+        Ok(serde_json::to_string(&names)?)
     }
 
     pub fn db_path(&self) -> &Path {
@@ -195,6 +214,50 @@ fn run_origin_token(origin: RunOrigin) -> &'static str {
     }
 }
 
+fn root_scope<'a>(
+    query: &mut QueryBuilder<'a, Sqlite>,
+    filter: &'a RunRootFilter,
+    before: Option<&'a RunCursor>,
+) {
+    for (column, value) in [
+        ("target_repo", &filter.repo),
+        ("branch", &filter.branch),
+        ("pr", &filter.pr),
+    ] {
+        if let Some(value) = value {
+            query
+                .push(" AND ")
+                .push(column)
+                .push(" = ")
+                .push_bind(value);
+        }
+    }
+    if let Some((started_at, run_id)) = before {
+        query
+            .push(" AND (started_at, run_id) < (")
+            .push_bind(fmt_ts(started_at))
+            .push(", ")
+            .push_bind(run_id)
+            .push(")");
+    }
+}
+
+async fn fetch_root_page(
+    store: &SqliteStore,
+    mut query: QueryBuilder<'_, Sqlite>,
+    limit: u32,
+) -> Result<Vec<RunCursor>, StoreError> {
+    let rows: Vec<(String, String)> = query
+        .push(" ORDER BY r.started_at DESC, r.run_id DESC LIMIT ")
+        .push_bind(limit)
+        .build_query_as()
+        .fetch_all(&store.pool)
+        .await?;
+    rows.into_iter()
+        .map(|(started_at, id)| Ok((parse_ts(&started_at)?, id)))
+        .collect()
+}
+
 #[async_trait]
 impl Store for SqliteStore {
     async fn begin_run(&self, meta: &RunMeta) -> Result<(), StoreError> {
@@ -243,8 +306,131 @@ impl Store for SqliteStore {
         rows.iter().map(row_to_run_record).collect()
     }
 
+    async fn run_root_page(
+        &self,
+        filter: &RunRootFilter,
+        before: Option<&RunCursor>,
+        limit: u32,
+    ) -> Result<Vec<RunCursor>, StoreError> {
+        let mut query = QueryBuilder::new(
+            "SELECT r.started_at, r.run_id FROM runs r WHERE r.parent_run_id IS NULL",
+        );
+        root_scope(&mut query, filter, before);
+        fetch_root_page(self, query, limit).await
+    }
+
+    async fn run_trees(&self, roots: &[String]) -> Result<Vec<RunRecord>, StoreError> {
+        let rows = sqlx::query(&format!(
+            "WITH RECURSIVE tree(run_id) AS (
+                SELECT value FROM json_each(?)
+                UNION
+                SELECT child.run_id FROM tree JOIN runs child ON child.parent_run_id = tree.run_id
+             )
+             {RUN_SELECT} JOIN tree ON tree.run_id = r.run_id
+             ORDER BY r.started_at DESC, r.run_id DESC"
+        ))
+        .bind(serde_json::to_string(roots)?)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(row_to_run_record).collect()
+    }
+
+    async fn run_numbers(&self, records: &[RunRecord]) -> Result<Vec<u32>, StoreError> {
+        if records.is_empty() {
+            return Ok(Vec::new());
+        }
+        let legacy = self.legacy_verification_names().await?;
+        let positions: Vec<_> = records
+            .iter()
+            .map(|record| {
+                (
+                    verification_name(&record.verification),
+                    fmt_ts(&record.started_at),
+                    &record.run_id,
+                )
+            })
+            .collect();
+        let numbers: Vec<u32> = sqlx::query_scalar(
+            "WITH legacy AS (
+                 SELECT json_extract(value, '$[0]') AS path, json_extract(value, '$[1]') AS name
+                 FROM json_each(?)
+             )
+             SELECT
+                 (SELECT COUNT(*) FROM verifications v JOIN runs r USING (verification_id)
+                  WHERE v.name = json_extract(p.value, '$[0]')
+                    AND (r.started_at, r.run_id) <= (json_extract(p.value, '$[1]'), json_extract(p.value, '$[2]')))
+                 +
+                 (SELECT COUNT(*) FROM legacy l JOIN runs r ON r.verification = l.path
+                  WHERE r.verification_id IS NULL AND l.name = json_extract(p.value, '$[0]')
+                    AND (r.started_at, r.run_id) <= (json_extract(p.value, '$[1]'), json_extract(p.value, '$[2]')))
+             FROM json_each(?) p ORDER BY p.key",
+        )
+        .bind(legacy)
+        .bind(serde_json::to_string(&positions)?)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(numbers)
+    }
+
+    async fn filtered_run_roots(
+        &self,
+        scope: &RunRootFilter,
+        filter: &RunTreeFilter,
+        before: Option<&RunCursor>,
+        limit: u32,
+        overrides: &[RunDisplayState],
+    ) -> Result<Vec<RunCursor>, StoreError> {
+        dashboard::filtered_run_roots(self, scope, filter, before, limit, overrides).await
+    }
+
+    async fn distributed_roots(&self) -> Result<Vec<String>, StoreError> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT root.run_id FROM runs shard
+             JOIN runs root ON root.run_id = shard.parent_run_id
+             WHERE shard.shard_origin = 1 AND root.parent_run_id IS NULL",
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    async fn run_overview_counts(
+        &self,
+        overrides: &[RunDisplayState],
+    ) -> Result<RunOverviewCounts, StoreError> {
+        dashboard::run_overview_counts(self, overrides).await
+    }
+
+    async fn verification_rollups(
+        &self,
+        overrides: &[RunDisplayState],
+    ) -> Result<Vec<VerificationRollup>, StoreError> {
+        dashboard::verification_rollups(self, overrides).await
+    }
+
+    async fn recent_run_ids(
+        &self,
+        verification: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<String>, StoreError> {
+        dashboard::recent_run_ids(self, verification, limit).await
+    }
+
     async fn run_events(&self, run_id: &str) -> Result<Vec<Event>, StoreError> {
         self.events_after(run_id, -1).await
+    }
+
+    async fn run_events_of_kind(&self, run_id: &str, kind: &str) -> Result<Vec<Event>, StoreError> {
+        let lines: Vec<String> = sqlx::query_scalar(
+            "SELECT payload FROM events WHERE run_id = ? AND kind = ? ORDER BY seq",
+        )
+        .bind(run_id)
+        .bind(kind)
+        .fetch_all(&self.pool)
+        .await?;
+        lines
+            .iter()
+            .map(|line| serde_json::from_str(line).map_err(StoreError::from))
+            .collect()
     }
 
     async fn events_after(&self, run_id: &str, after: i64) -> Result<Vec<Event>, StoreError> {

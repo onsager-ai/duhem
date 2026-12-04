@@ -26,7 +26,10 @@ impl EvidenceReader {
             record.lineage.origin == Some(RunOrigin::Shard)
                 && record.lineage.parent_run_id.as_deref() == Some(parent)
         }) {
-            let events = self.store.run_events(&record.run_id).await?;
+            let events = self
+                .store
+                .run_events_of_kind(&record.run_id, "claim_scope_declared")
+                .await?;
             let Some(scope) = duhem_evidence::claim_scope::claim_scope(&events) else {
                 continue;
             };

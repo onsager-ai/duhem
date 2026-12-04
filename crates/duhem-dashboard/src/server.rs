@@ -8,11 +8,12 @@
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Path, State};
+use axum::extract::{OriginalUri, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::sse::{KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use duhem_evidence::{RunCursor, RunRootFilter, RunTreeFilter};
 use rust_embed::RustEmbed;
 use serde_json::json;
 
@@ -30,6 +31,13 @@ pub fn router(reader: EvidenceReader) -> Router {
     Router::new()
         .route("/api/runs", get(list_runs))
         .route("/api/runs.json", get(list_runs))
+        .route("/api/overview.json", get(overview))
+        .route("/api/recent.json", get(recent_runs))
+        .route("/api/verifications.json", get(verification_rollups))
+        .route(
+            "/api/verifications/{name}/recent.json",
+            get(recent_verification_runs),
+        )
         .route("/api/runs/{run_id}", get(run_detail))
         .route("/api/runs/{run_id}/checks/{pair}", get(check_detail))
         .route("/api/runs/{run_id}/diff", get(run_diff))
@@ -84,37 +92,134 @@ fn strip_json_suffix(s: &str) -> &str {
     s.strip_suffix(".json").unwrap_or(s)
 }
 
-/// Exact matches on top-level runs; recorded descendants stay attached.
+const DEFAULT_RUN_LIMIT: u32 = 50;
+const MAX_RUN_LIMIT: u32 = 100;
+
 #[derive(Default, serde::Deserialize)]
 struct RunsQuery {
     repo: Option<String>,
     branch: Option<String>,
     pr: Option<String>,
+    limit: Option<u32>,
+    cursor: Option<String>,
+    verification: Option<String>,
+    verdict: Option<String>,
+    status: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
 }
 
 async fn list_runs(
     State(reader): State<EvidenceReader>,
-    axum::extract::Query(query): axum::extract::Query<RunsQuery>,
+    OriginalUri(uri): OriginalUri,
+    Query(query): Query<RunsQuery>,
 ) -> Response {
-    match reader.list().await {
-        Ok(mut list) => {
-            list.retain(|run| {
-                query
-                    .repo
-                    .as_ref()
-                    .is_none_or(|repo| run.target_repo.as_ref() == Some(repo))
-                    && query
-                        .branch
-                        .as_ref()
-                        .is_none_or(|branch| run.branch.as_ref() == Some(branch))
-                    && query
-                        .pr
-                        .as_ref()
-                        .is_none_or(|pr| run.pr.as_ref() == Some(pr))
-            });
-            axum::Json(list).into_response()
+    let limit = query.limit.unwrap_or(DEFAULT_RUN_LIMIT);
+    if !(1..=MAX_RUN_LIMIT).contains(&limit) {
+        return error_response(StatusCode::BAD_REQUEST, "limit must be between 1 and 100");
+    }
+    let cursor = match query
+        .cursor
+        .as_deref()
+        .map(serde_json::from_str::<RunCursor>)
+        .transpose()
+    {
+        Ok(cursor) => cursor,
+        Err(_) => return error_response(StatusCode::BAD_REQUEST, "invalid run cursor"),
+    };
+    let filter = RunRootFilter {
+        repo: query.repo,
+        branch: query.branch,
+        pr: query.pr,
+    };
+    let facets = RunTreeFilter {
+        verification: query.verification.clone(),
+        verdicts: query.verdict.as_deref().map_or_else(Vec::new, |value| {
+            value.split(',').map(str::to_string).collect()
+        }),
+        statuses: query.status.as_deref().map_or_else(Vec::new, |value| {
+            value.split(',').map(str::to_string).collect()
+        }),
+        from: query.from.clone(),
+        to: query.to.clone(),
+    };
+    match reader
+        .list_page(&filter, &facets, cursor.as_ref(), limit)
+        .await
+    {
+        Ok((list, next)) => {
+            let mut response = axum::Json(list).into_response();
+            if let Some(next) = next {
+                let mut params = vec![format!("limit={limit}")];
+                for (key, value) in [
+                    ("repo", filter.repo),
+                    ("branch", filter.branch),
+                    ("pr", filter.pr),
+                    ("verification", query.verification),
+                    ("verdict", query.verdict),
+                    ("status", query.status),
+                    ("from", query.from),
+                    ("to", query.to),
+                ] {
+                    if let Some(value) = value {
+                        params.push(format!("{key}={}", query_component(&value)));
+                    }
+                }
+                let cursor = serde_json::to_string(&next).expect("run cursor is serializable");
+                params.push(format!("cursor={}", query_component(&cursor)));
+                let link = format!("<{}?{}>; rel=\"next\"", uri.path(), params.join("&"));
+                if let Ok(value) = HeaderValue::from_str(&link) {
+                    response.headers_mut().insert(header::LINK, value);
+                }
+            }
+            response
         }
         Err(e) => e.into_response(),
+    }
+}
+
+fn query_component(value: &str) -> String {
+    use std::fmt::Write;
+
+    let mut encoded = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            write!(encoded, "%{byte:02X}").expect("writing to a string succeeds");
+        }
+    }
+    encoded
+}
+
+async fn overview(State(reader): State<EvidenceReader>) -> Response {
+    match reader.overview().await {
+        Ok(overview) => axum::Json(overview).into_response(),
+        Err(error) => error.into_response(),
+    }
+}
+
+async fn recent_runs(State(reader): State<EvidenceReader>) -> Response {
+    match reader.recent_runs(None, 8).await {
+        Ok(runs) => axum::Json(runs).into_response(),
+        Err(error) => error.into_response(),
+    }
+}
+
+async fn recent_verification_runs(
+    State(reader): State<EvidenceReader>,
+    Path(name): Path<String>,
+) -> Response {
+    match reader.recent_runs(Some(&name), 12).await {
+        Ok(runs) => axum::Json(runs).into_response(),
+        Err(error) => error.into_response(),
+    }
+}
+
+async fn verification_rollups(State(reader): State<EvidenceReader>) -> Response {
+    match reader.verification_rollups().await {
+        Ok(rollups) => axum::Json(rollups).into_response(),
+        Err(error) => error.into_response(),
     }
 }
 

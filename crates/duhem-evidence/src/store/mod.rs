@@ -136,6 +136,54 @@ pub struct RunRecord {
     pub scope: RunScope,
 }
 
+/// Last row from a newest-first page, including the tie breaker.
+pub type RunCursor = (DateTime<Utc>, String);
+
+/// Scope exact matches to top-level runs.
+#[derive(Default)]
+pub struct RunRootFilter {
+    pub repo: Option<String>,
+    pub branch: Option<String>,
+    pub pr: Option<String>,
+}
+
+/// Extra dashboard filters match a run anywhere in a selected root's tree.
+#[derive(Default)]
+pub struct RunTreeFilter {
+    pub verification: Option<String>,
+    pub verdicts: Vec<String>,
+    pub statuses: Vec<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct RunDisplayState {
+    pub run_id: String,
+    pub verdict: Option<VerdictState>,
+    pub status: RunStatus,
+}
+
+#[derive(serde::Serialize)]
+pub struct RunOverviewCounts {
+    pub total: u64,
+    pub pass: u64,
+    pub fail: u64,
+    pub inconclusive: u64,
+    pub running: u64,
+    pub verifications: u64,
+    pub failing_verifications: u64,
+}
+
+#[derive(serde::Serialize)]
+pub struct VerificationRollup {
+    pub name: String,
+    pub runs: u64,
+    pub started_at: Option<DateTime<Utc>>,
+    pub verdict: Option<VerdictState>,
+    pub status: Option<RunStatus>,
+}
+
 /// Derive lifecycle at a caller-supplied clock instant. Terminal
 /// markers always win; only unterminated runs consult heartbeat age.
 pub fn derive_run_status(
@@ -238,9 +286,54 @@ pub trait Store: Send + Sync {
     /// All runs, most recent first.
     async fn list_runs(&self) -> Result<Vec<RunRecord>, StoreError>;
 
+    /// Select top-level IDs before loading their evidence or descendants.
+    async fn run_root_page(
+        &self,
+        filter: &RunRootFilter,
+        before: Option<&RunCursor>,
+        limit: u32,
+    ) -> Result<Vec<RunCursor>, StoreError>;
+
+    /// Load records only for the selected roots and their descendants.
+    async fn run_trees(&self, roots: &[String]) -> Result<Vec<RunRecord>, StoreError>;
+
+    /// One-based chronological ordinals by displayed verification name.
+    async fn run_numbers(&self, records: &[RunRecord]) -> Result<Vec<u32>, StoreError>;
+
+    async fn filtered_run_roots(
+        &self,
+        scope: &RunRootFilter,
+        filter: &RunTreeFilter,
+        before: Option<&RunCursor>,
+        limit: u32,
+        overrides: &[RunDisplayState],
+    ) -> Result<Vec<RunCursor>, StoreError>;
+
+    async fn distributed_roots(&self) -> Result<Vec<String>, StoreError>;
+
+    async fn run_overview_counts(
+        &self,
+        overrides: &[RunDisplayState],
+    ) -> Result<RunOverviewCounts, StoreError>;
+
+    async fn verification_rollups(
+        &self,
+        overrides: &[RunDisplayState],
+    ) -> Result<Vec<VerificationRollup>, StoreError>;
+
+    /// Newest visible runs, or newest top-level rows for a named verification.
+    async fn recent_run_ids(
+        &self,
+        verification: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<String>, StoreError>;
+
     /// The full event stream for a run, in seq order — the replay
     /// input and the export source.
     async fn run_events(&self, run_id: &str) -> Result<Vec<Event>, StoreError>;
+
+    /// Recorded events of one kind, ordered by sequence.
+    async fn run_events_of_kind(&self, run_id: &str, kind: &str) -> Result<Vec<Event>, StoreError>;
 
     /// Events with `seq > after`, in seq order. `after = -1` returns
     /// the full stream. This is the live-tail primitive for SSE.

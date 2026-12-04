@@ -6,8 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import RunsList from "../views/RunsList";
-import { RunsProvider } from "../runs-context";
-import { POLL_INTERVAL_MS } from "../hooks/use-polled-runs";
+import { POLL_INTERVAL_MS } from "../hooks/use-polled-resource";
 import type { RunStatus, RunsListEntry } from "../api";
 
 afterEach(() => {
@@ -75,9 +74,7 @@ describe("RunsList polling (#298)", () => {
 
     render(
       <MemoryRouter initialEntries={["/runs?view=verification"]}>
-        <RunsProvider>
-          <RunsList />
-        </RunsProvider>
+        <RunsList />
       </MemoryRouter>,
     );
 
@@ -99,9 +96,7 @@ describe("RunsList polling (#298)", () => {
 
     render(
       <MemoryRouter>
-        <RunsProvider>
-          <RunsList />
-        </RunsProvider>
+        <RunsList />
       </MemoryRouter>,
     );
 
@@ -134,9 +129,7 @@ describe("RunsList polling (#298)", () => {
 
     render(
       <MemoryRouter>
-        <RunsProvider>
-          <RunsList />
-        </RunsProvider>
+        <RunsList />
       </MemoryRouter>,
     );
     await act(() => vi.advanceTimersByTimeAsync(0));
@@ -171,9 +164,7 @@ describe("RunsList polling (#298)", () => {
 
     render(
       <MemoryRouter>
-        <RunsProvider>
-          <RunsList />
-        </RunsProvider>
+        <RunsList />
       </MemoryRouter>,
     );
     await act(() => vi.advanceTimersByTimeAsync(0));

@@ -106,8 +106,31 @@ combined filters on top-level runs, preserving their descendants:
 GET /api/runs?repo=github.com%2Facme%2Fapp&branch=feature%2Flogin&pr=42
 ```
 
-`repo` matches the recorded `target_repo`. The `.json` endpoint accepts the same
-filters. Old runs without CI context remain visible in the unfiltered list.
+`repo` matches the recorded `target_repo`. Old runs without CI context remain
+visible in the unfiltered list.
+
+Both `/api/runs` and `/api/runs.json` return a JSON array of up to 50 top-level
+runs by default. Set `limit` to any integer from 1 through 100. Rows are ordered
+by start time, then run ID, both descending. Each selected root includes its
+recorded descendants. When more roots match, the response includes a
+`Link` header with `rel="next"`. Follow that URL as returned to retain the
+filters and continue from the opaque `cursor`. A response with no next link
+ends the traversal. Invalid limits and malformed cursors return HTTP 400.
+Newer runs recorded during traversal appear on a fresh first page.
+The Runs view also accepts `verification` by name, comma-separated `verdict`
+and `status` values, and inclusive `from` and `to` UTC dates
+(`YYYY-MM-DD`). These filters select a root when any run in its tree matches
+all of them.
+
+The Runs view applies filters across recorded history. Overview counts include
+all visible recorded runs, including descendants, while the recent list and
+trend show a bounded slice. Static dashboard exports include a full local
+`api/runs.json` snapshot and precomputed overview data.
+
+The GitHub Actions workflow **Public runs API** checks the hosted first page
+every three hours and supports manual dispatch. It makes ten sequential
+requests, checks each response against the page contract, and fails on any
+request error or a p90 full-response time of one second or more.
 
 Each list row and `GET /api/runs/:id` also carry `run_number`: the run's
 1-based position among that store's runs of the same verification, ordered by

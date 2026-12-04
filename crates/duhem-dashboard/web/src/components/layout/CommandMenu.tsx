@@ -10,8 +10,8 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import { useRunsData } from "@/runs-context";
-import { computeStats, verificationSummaries } from "@/stats";
+import { fetchRecentRuns, fetchVerificationRollups } from "@/api";
+import { usePolledResource } from "@/hooks/use-polled-resource";
 import { StatusBadge, VerdictBadge } from "@/ui";
 import { NAV } from "./nav";
 
@@ -24,14 +24,14 @@ export function CommandMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const navigate = useNavigate();
-  const { runs } = useRunsData();
+  const { data: recent } = usePolledResource(open ? fetchRecentRuns : null);
+  const { data: rollups } = usePolledResource(open ? fetchVerificationRollups : null);
   const go = (to: string) => {
     onOpenChange(false);
     navigate(to);
   };
 
-  const recent = runs ? computeStats(runs).recent : [];
-  const verifications = runs ? verificationSummaries(runs) : [];
+  const verifications = rollups?.filter((item) => item.runs > 0) ?? [];
 
   return (
     <CommandDialog
@@ -73,8 +73,8 @@ export function CommandMenu({
                   <span className="truncate">{v.name}</span>
                   <span className="ml-auto">
                     <span className="flex gap-1">
-                      <StatusBadge status={v.status} />
-                      <VerdictBadge verdict={v.latest?.verdict ?? null} />
+                      {v.status && <StatusBadge status={v.status} />}
+                      <VerdictBadge verdict={v.verdict} />
                     </span>
                   </span>
                 </CommandItem>
@@ -83,7 +83,7 @@ export function CommandMenu({
           </>
         )}
 
-        {recent.length > 0 && (
+        {recent && recent.length > 0 && (
           <>
             <CommandSeparator />
             <CommandGroup heading="Recent runs">

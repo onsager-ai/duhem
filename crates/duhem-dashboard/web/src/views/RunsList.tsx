@@ -1,10 +1,8 @@
 // Runs list (#86, reskinned #284): faceted filters held in URL state
 // (bookmarkable), recorded parent runs expanding to descendants, and
 // lifecycle status independent from verdict — on TanStack Table + shadcn.
-// Data comes from the shell's shared, visibility-polled runs context
-// (#298/#303), so the list stays live without its own fetch.
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -43,7 +41,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { useRunsData } from "@/runs-context";
+import { usePolledResource } from "@/hooks/use-polled-resource";
 import { CopyRunId, RunNumberLink } from "@/components/RunIdentity";
 import { flatLeaves } from "@/stats";
 import {
@@ -53,7 +51,7 @@ import {
   verdictFamily,
   VerdictBadge,
 } from "@/ui";
-import type { RunsListEntry } from "../api";
+import { fetchRuns, fetchVerificationRollups, type RunsListEntry } from "../api";
 
 const VERDICT_CHIPS = ["pass", "fail", "inconclusive"] as const;
 const STATUS_CHIPS = ["pending", "running", "finished", "aborted", "orphaned"] as const;
@@ -361,12 +359,33 @@ function TriageView({ leaves }: { leaves: RunsListEntry[] }) {
 }
 
 export default function RunsList() {
-  const { runs, error } = useRunsData();
   const [params, setParams] = useSearchParams();
 
   const repo = params.get("repo") ?? "";
   const branch = params.get("branch") ?? "";
   const pr = params.get("pr") ?? "";
+  const verification = params.get("verification") ?? "";
+  const verdicts = params.getAll("verdict");
+  const statuses = params.getAll("status");
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
+  const view = runsView(params.get("view"));
+  const cursor = params.get("cursor");
+
+  const query = new URLSearchParams();
+  for (const key of ["repo", "branch", "pr", "verification", "from", "to", "cursor"]) {
+    const value = params.get(key);
+    if (value) query.set(key, value);
+  }
+  if (verdicts.length) query.set("verdict", verdicts.join(","));
+  if (statuses.length) query.set("status", statuses.join(","));
+  const queryString = query.toString();
+  const loadPage = useCallback(() => fetchRuns(queryString), [queryString]);
+  const { data: page, error } = usePolledResource(loadPage);
+  const runs = page?.entries ?? null;
+  const nextCursor = page?.nextCursor;
+
+  // Plain file hosts serve the full snapshot and ignore query parameters.
   const scopedRuns = useMemo(
     () => (runs ?? []).filter((entry) =>
       (!repo || entry.target_repo === repo) &&
@@ -375,20 +394,11 @@ export default function RunsList() {
     ),
     [runs, repo, branch, pr],
   );
-  const verification = params.get("verification") ?? "";
-  const verdicts = params.getAll("verdict");
-  const statuses = params.getAll("status");
-  const from = params.get("from") ?? "";
-  const to = params.get("to") ?? "";
-  const view = runsView(params.get("view"));
-
-  const verifications = useMemo(
-    () =>
-      runs
-        ? [...new Set(flatLeaves(runs).map((r) => r.verification))].sort()
-        : [],
-    [runs],
-  );
+  const [selectOpen, setSelectOpen] = useState(false);
+  const { data: rollups } = usePolledResource(selectOpen ? fetchVerificationRollups : null);
+  const names = new Set(rollups?.map((item) => item.name));
+  if (verification) names.add(verification);
+  const verifications = [...names].sort((a, b) => a.localeCompare(b));
 
   const filteredLeaves = useMemo(
     () =>
@@ -425,6 +435,7 @@ export default function RunsList() {
   const update = (mutate: (p: URLSearchParams) => void) => {
     const next = new URLSearchParams(params);
     mutate(next);
+    next.delete("cursor");
     setParams(next, { replace: true });
   };
 
@@ -498,6 +509,7 @@ export default function RunsList() {
           />
         ))}
         <Select
+          onOpenChange={setSelectOpen}
           value={verification || ALL}
           onValueChange={(v) =>
             update((p) =>
@@ -618,9 +630,9 @@ export default function RunsList() {
       ) : filteredLeaves.length === 0 ? (
         <EmptyState
           icon={Inbox}
-          title={runs.length > 0 ? "No runs match the filters" : "No runs yet"}
+          title={hasFilters ? "No runs match the filters" : "No runs yet"}
           hint={
-            runs.length > 0
+            hasFilters
               ? "Try clearing a filter to widen the results."
               : "Run a verification to populate this list."
           }
@@ -645,6 +657,24 @@ export default function RunsList() {
             }
           />
         )
+      )}
+      {(cursor || nextCursor) && (
+        <nav aria-label="Run pages" className="flex flex-wrap gap-2">
+          {cursor && (
+            <Button variant="outline" onClick={() => update((next) => next.delete("cursor"))}>
+              Newest runs
+            </Button>
+          )}
+          {nextCursor && (
+            <Button variant="outline" onClick={() => {
+              const next = new URLSearchParams(params);
+              next.set("cursor", nextCursor);
+              setParams(next);
+            }}>
+              Older runs
+            </Button>
+          )}
+        </nav>
       )}
     </div>
   );

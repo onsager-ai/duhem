@@ -4,7 +4,7 @@ import App from "./App";
 // Inter, bundled (not a CDN): the dashboard is embedded in the binary and
 // must render offline. Registers the "Inter Variable" family.
 import "@fontsource-variable/inter";
-// Bundled verbatim from onsager-ai/onsager at c5fcba500e7469fcb7ca751f5cd32fd7f952dc26.
+// Bundled verbatim from onsager-ai/onsager at fa6d5bc2c2dbfe2f6bf1aa6de0f59138a93e2578.
 import "./vendor/onsager-tokens.css";
 // globals.css: Tailwind + design tokens (owns the theme). styles.css:
 // the not-yet-reskinned evidence-view component rules (#285 migrates

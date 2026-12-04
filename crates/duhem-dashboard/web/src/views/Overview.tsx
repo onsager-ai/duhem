@@ -1,5 +1,4 @@
-import type { ComponentType } from "react";
-import { CircleCheckBig, Inbox, ListChecks, Radio, TriangleAlert } from "lucide-react";
+import { Inbox } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -13,37 +12,6 @@ import { useRunsData } from "@/runs-context";
 import { RunNumberLink } from "@/components/RunIdentity";
 import { computeStats } from "@/stats";
 import { formatStartedAt, StatusBadge, VerdictBadge } from "@/ui";
-
-function StatCard({
-  label,
-  value,
-  hint,
-  tone,
-  icon: Icon,
-}: {
-  label: string;
-  value: string | number;
-  hint?: string;
-  tone?: string;
-  icon: ComponentType<{ className?: string }>;
-}) {
-  return (
-    <Card>
-      <CardContent className="flex flex-col gap-1">
-        <div className="flex items-center justify-between">
-          <span className="text-[0.9375rem] font-medium text-muted-foreground">
-            {label}
-          </span>
-          <Icon className="size-4 text-muted-foreground/70" />
-        </div>
-        <div className={cn("text-3xl font-semibold tabular-nums", tone)}>
-          {value}
-        </div>
-        {hint && <div className="text-[0.9375rem] text-muted-foreground">{hint}</div>}
-      </CardContent>
-    </Card>
-  );
-}
 
 export default function Overview() {
   const { runs, error } = useRunsData();
@@ -87,35 +55,31 @@ export default function Overview() {
         }
       />
 
-      <div className="grid sm:grid-cols-2 gap-3 md:grid-cols-4">
-        <StatCard
-          label="Pass rate"
-          value={s.passRate === null ? "—" : `${Math.round(s.passRate * 100)}%`}
-          hint={`${s.pass}/${s.pass + s.fail + s.inconclusive} decided`}
-          tone="text-pass"
-          icon={CircleCheckBig}
-        />
-        <StatCard
-          label="Failing verifications"
-          value={s.failingVerifications}
-          hint={`of ${s.verifications} total`}
-          tone={s.failingVerifications > 0 ? "text-fail" : undefined}
-          icon={TriangleAlert}
-        />
-        <StatCard
-          label="Running runs"
-          value={s.running}
-          hint="in progress"
-          tone={s.running > 0 ? "text-live" : undefined}
-          icon={Radio}
-        />
-        <StatCard
-          label="Total runs"
-          value={s.total}
-          hint={`${s.verifications} verification${s.verifications === 1 ? "" : "s"}`}
-          icon={ListChecks}
-        />
-      </div>
+      <Card>
+        <CardHeader className="px-4">
+          <CardTitle className="text-lg">Recorded health</CardTitle>
+        </CardHeader>
+        <CardContent className="px-4">
+          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 [&_dt]:text-[0.9375rem] [&_dt]:text-muted-foreground [&_dd]:font-semibold">
+            <div>
+              <dt>Pass rate</dt>
+              <dd>{s.passRate === null ? "—" : `${Math.round(s.passRate * 100)}% · ${s.pass} / ${s.pass + s.fail + s.inconclusive} decided`}</dd>
+            </div>
+            <div>
+              <dt>Failing verifications</dt>
+              <dd>{s.failingVerifications} / {s.verifications}</dd>
+            </div>
+            <div>
+              <dt>Running runs</dt>
+              <dd>{s.running}</dd>
+            </div>
+            <div>
+              <dt>Recorded runs</dt>
+              <dd>{s.total} · {s.verifications} verification{s.verifications === 1 ? "" : "s"}</dd>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
 
       <div className="dashboard-with-aside">
         <Card className="min-w-0">

@@ -1935,6 +1935,8 @@ function CheckEvidence({ runId, pair }: { runId: string; pair: string }) {
   const critDesc = vd?.criterion(check.criterion_id)?.description;
   const stepNodes = groupTimeline(check.timeline).filter((node) => node.kind === "step");
   const stepNavigation = new Map(stepNodes.map((node) => [node.key, { ...navigationForStep(node, vd, check.criterion_id, check.check_id), stepIndex: node.stepIndex }]));
+  const firstProblemStep = stepNodes.find((node) => stepStatus(node).failed);
+  const problemStepKey = firstProblemStep && stepNavigation.get(firstProblemStep.key)?.key;
   const selectedNode = stepNodes.find((node) => stepParam !== undefined &&
     stepNavigation.get(node.key)?.key === stepParam);
   const selectedStep = selectedNode?.stepIndex;
@@ -2012,7 +2014,17 @@ function CheckEvidence({ runId, pair }: { runId: string; pair: string }) {
         {view === "steps" ? (
           <>
             <div className="check-overview">
-              <CheckSummary detail={check} />
+              <div className="min-w-0 space-y-3">
+                <CheckSummary detail={check} />
+                {problemStepKey && (
+                  <Link
+                    to={{ search: queryWith(params, { step: problemStepKey, assertion: undefined, lifecycle: undefined }) }}
+                    className="inline-flex min-h-11 items-center rounded-md border bg-card px-3 text-brand hover:underline"
+                  >
+                    Inspect recorded step
+                  </Link>
+                )}
+              </div>
               <CheckAssertions
                 detail={check}
                 assertionHref={(key) => queryWith(params, { assertion: key, step: undefined, lifecycle: undefined })}

@@ -393,16 +393,18 @@ export function RunSummary({ run }: { run: RunDetail }) {
               <FirstFailureLink run={run} />
             </div>
           )}
-          {run.verdict === "pass" && <ClaimScopeNotice scope={run.claim_scope} />}
           {selected && (
-            <SummaryCheckEvidence
-              key={JSON.stringify([run.run_id, selected.criterionId, selected.checkId])}
-              runId={run.run_id}
-              criterionId={selected.criterionId}
-              checkId={selected.checkId}
-            />
+            <div className={run.verdict === "pass" && run.claim_scope ? "check-overview" : undefined}>
+              {run.verdict === "pass" && <ClaimScopeNotice scope={run.claim_scope} />}
+              <SummaryCheckEvidence
+                key={JSON.stringify([run.run_id, selected.criterionId, selected.checkId])}
+                runId={run.run_id}
+                criterionId={selected.criterionId}
+                checkId={selected.checkId}
+              />
+            </div>
           )}
-          {!failed && run.verdict !== "pass" && <ClaimScopeNotice scope={run.claim_scope} />}
+          {!failed && (!selected || run.verdict !== "pass") && <ClaimScopeNotice scope={run.claim_scope} />}
           {failed && run.criteria.length > 0 && <RecordedOutcomes run={run} />}
           {!hasChildren && !selected && !failed && (
             <p className="text-muted-foreground">

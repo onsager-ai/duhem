@@ -59,8 +59,8 @@ export function SummaryCheckEvidence({
         </Link>
       </div>
       {detail && (
-        <div className="check-overview">
-          <CheckSummary detail={detail} />
+        <div className={detail.verdict === "pass" ? undefined : "check-overview"}>
+          {detail.verdict !== "pass" && <CheckSummary detail={detail} />}
           <CheckAssertions detail={detail} assertionHref={(key) => `${checkPath}?assertion=${key}`} />
         </div>
       )}

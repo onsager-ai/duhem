@@ -13,7 +13,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::sse::{KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use duhem_evidence::{RunCursor, RunRootFilter};
+use duhem_evidence::{RunCursor, RunRootFilter, RunTreeFilter};
 use rust_embed::RustEmbed;
 use serde_json::json;
 
@@ -31,6 +31,13 @@ pub fn router(reader: EvidenceReader) -> Router {
     Router::new()
         .route("/api/runs", get(list_runs))
         .route("/api/runs.json", get(list_runs))
+        .route("/api/overview.json", get(overview))
+        .route("/api/recent.json", get(recent_runs))
+        .route("/api/verifications.json", get(verification_rollups))
+        .route(
+            "/api/verifications/{name}/recent.json",
+            get(recent_verification_runs),
+        )
         .route("/api/runs/{run_id}", get(run_detail))
         .route("/api/runs/{run_id}/checks/{pair}", get(check_detail))
         .route("/api/runs/{run_id}/diff", get(run_diff))
@@ -95,6 +102,11 @@ struct RunsQuery {
     pr: Option<String>,
     limit: Option<u32>,
     cursor: Option<String>,
+    verification: Option<String>,
+    verdict: Option<String>,
+    status: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
 }
 
 async fn list_runs(
@@ -120,7 +132,21 @@ async fn list_runs(
         branch: query.branch,
         pr: query.pr,
     };
-    match reader.list_page(&filter, cursor.as_ref(), limit).await {
+    let facets = RunTreeFilter {
+        verification: query.verification.clone(),
+        verdicts: query.verdict.as_deref().map_or_else(Vec::new, |value| {
+            value.split(',').map(str::to_string).collect()
+        }),
+        statuses: query.status.as_deref().map_or_else(Vec::new, |value| {
+            value.split(',').map(str::to_string).collect()
+        }),
+        from: query.from.clone(),
+        to: query.to.clone(),
+    };
+    match reader
+        .list_page(&filter, &facets, cursor.as_ref(), limit)
+        .await
+    {
         Ok((list, next)) => {
             let mut response = axum::Json(list).into_response();
             if let Some(next) = next {
@@ -129,6 +155,11 @@ async fn list_runs(
                     ("repo", filter.repo),
                     ("branch", filter.branch),
                     ("pr", filter.pr),
+                    ("verification", query.verification),
+                    ("verdict", query.verdict),
+                    ("status", query.status),
+                    ("from", query.from),
+                    ("to", query.to),
                 ] {
                     if let Some(value) = value {
                         params.push(format!("{key}={}", query_component(&value)));
@@ -159,6 +190,37 @@ fn query_component(value: &str) -> String {
         }
     }
     encoded
+}
+
+async fn overview(State(reader): State<EvidenceReader>) -> Response {
+    match reader.overview().await {
+        Ok(overview) => axum::Json(overview).into_response(),
+        Err(error) => error.into_response(),
+    }
+}
+
+async fn recent_runs(State(reader): State<EvidenceReader>) -> Response {
+    match reader.recent_runs(None, 8).await {
+        Ok(runs) => axum::Json(runs).into_response(),
+        Err(error) => error.into_response(),
+    }
+}
+
+async fn recent_verification_runs(
+    State(reader): State<EvidenceReader>,
+    Path(name): Path<String>,
+) -> Response {
+    match reader.recent_runs(Some(&name), 12).await {
+        Ok(runs) => axum::Json(runs).into_response(),
+        Err(error) => error.into_response(),
+    }
+}
+
+async fn verification_rollups(State(reader): State<EvidenceReader>) -> Response {
+    match reader.verification_rollups().await {
+        Ok(rollups) => axum::Json(rollups).into_response(),
+        Err(error) => error.into_response(),
+    }
 }
 
 async fn run_detail(State(reader): State<EvidenceReader>, Path(run_id): Path<String>) -> Response {

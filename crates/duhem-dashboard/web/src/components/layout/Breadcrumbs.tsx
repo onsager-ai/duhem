@@ -2,7 +2,6 @@ import { Fragment } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import type { RunsListEntry } from "@/api";
-import { useOptionalRunsData } from "@/runs-context";
 import { useRunBreadcrumbDetail } from "@/run-breadcrumb";
 
 import {
@@ -81,11 +80,10 @@ export function crumbsFor(
 }
 
 export function Breadcrumbs() {
-  const runs = useOptionalRunsData()?.runs ?? null;
   const pathname = useLocation().pathname;
   const runId = pathname.match(/^\/run\/([^/]+)/)?.[1];
   const detail = useRunBreadcrumbDetail(runId ? decodeURIComponent(runId) : "");
-  const crumbs = crumbsFor(pathname, runs, detail);
+  const crumbs = crumbsFor(pathname, null, detail);
   if (crumbs.length === 1) return null;
   return (
     <Breadcrumb className="mb-3">

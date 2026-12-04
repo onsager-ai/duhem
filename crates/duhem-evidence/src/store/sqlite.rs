@@ -24,6 +24,10 @@ use super::{
     is_valid_sha256_hex, parse_verdict, verdict_token, verification_key, verification_name,
 };
 
+mod dashboard;
+
+use super::{RunDisplayState, RunOverviewCounts, RunTreeFilter, VerificationRollup};
+
 /// RFC 3339 with exactly millisecond precision — the same shape the
 /// trace wire format pins (`event::ts_ms`).
 fn fmt_ts(dt: &DateTime<Utc>) -> String {
@@ -210,6 +214,50 @@ fn run_origin_token(origin: RunOrigin) -> &'static str {
     }
 }
 
+fn root_scope<'a>(
+    query: &mut QueryBuilder<'a, Sqlite>,
+    filter: &'a RunRootFilter,
+    before: Option<&'a RunCursor>,
+) {
+    for (column, value) in [
+        ("target_repo", &filter.repo),
+        ("branch", &filter.branch),
+        ("pr", &filter.pr),
+    ] {
+        if let Some(value) = value {
+            query
+                .push(" AND ")
+                .push(column)
+                .push(" = ")
+                .push_bind(value);
+        }
+    }
+    if let Some((started_at, run_id)) = before {
+        query
+            .push(" AND (started_at, run_id) < (")
+            .push_bind(fmt_ts(started_at))
+            .push(", ")
+            .push_bind(run_id)
+            .push(")");
+    }
+}
+
+async fn fetch_root_page(
+    store: &SqliteStore,
+    mut query: QueryBuilder<'_, Sqlite>,
+    limit: u32,
+) -> Result<Vec<RunCursor>, StoreError> {
+    let rows: Vec<(String, String)> = query
+        .push(" ORDER BY r.started_at DESC, r.run_id DESC LIMIT ")
+        .push_bind(limit)
+        .build_query_as()
+        .fetch_all(&store.pool)
+        .await?;
+    rows.into_iter()
+        .map(|(started_at, id)| Ok((parse_ts(&started_at)?, id)))
+        .collect()
+}
+
 #[async_trait]
 impl Store for SqliteStore {
     async fn begin_run(&self, meta: &RunMeta) -> Result<(), StoreError> {
@@ -264,38 +312,11 @@ impl Store for SqliteStore {
         before: Option<&RunCursor>,
         limit: u32,
     ) -> Result<Vec<RunCursor>, StoreError> {
-        let mut query =
-            QueryBuilder::new("SELECT started_at, run_id FROM runs WHERE parent_run_id IS NULL");
-        for (column, value) in [
-            ("target_repo", &filter.repo),
-            ("branch", &filter.branch),
-            ("pr", &filter.pr),
-        ] {
-            if let Some(value) = value {
-                query
-                    .push(" AND ")
-                    .push(column)
-                    .push(" = ")
-                    .push_bind(value);
-            }
-        }
-        if let Some((started_at, run_id)) = before {
-            query
-                .push(" AND (started_at, run_id) < (")
-                .push_bind(fmt_ts(started_at))
-                .push(", ")
-                .push_bind(run_id)
-                .push(")");
-        }
-        let rows: Vec<(String, String)> = query
-            .push(" ORDER BY started_at DESC, run_id DESC LIMIT ")
-            .push_bind(limit)
-            .build_query_as()
-            .fetch_all(&self.pool)
-            .await?;
-        rows.into_iter()
-            .map(|(started_at, id)| Ok((parse_ts(&started_at)?, id)))
-            .collect()
+        let mut query = QueryBuilder::new(
+            "SELECT r.started_at, r.run_id FROM runs r WHERE r.parent_run_id IS NULL",
+        );
+        root_scope(&mut query, filter, before);
+        fetch_root_page(self, query, limit).await
     }
 
     async fn run_trees(&self, roots: &[String]) -> Result<Vec<RunRecord>, StoreError> {
@@ -349,6 +370,49 @@ impl Store for SqliteStore {
         .fetch_all(&self.pool)
         .await?;
         Ok(numbers)
+    }
+
+    async fn filtered_run_roots(
+        &self,
+        scope: &RunRootFilter,
+        filter: &RunTreeFilter,
+        before: Option<&RunCursor>,
+        limit: u32,
+        overrides: &[RunDisplayState],
+    ) -> Result<Vec<RunCursor>, StoreError> {
+        dashboard::filtered_run_roots(self, scope, filter, before, limit, overrides).await
+    }
+
+    async fn distributed_roots(&self) -> Result<Vec<String>, StoreError> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT root.run_id FROM runs shard
+             JOIN runs root ON root.run_id = shard.parent_run_id
+             WHERE shard.shard_origin = 1 AND root.parent_run_id IS NULL",
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    async fn run_overview_counts(
+        &self,
+        overrides: &[RunDisplayState],
+    ) -> Result<RunOverviewCounts, StoreError> {
+        dashboard::run_overview_counts(self, overrides).await
+    }
+
+    async fn verification_rollups(
+        &self,
+        overrides: &[RunDisplayState],
+    ) -> Result<Vec<VerificationRollup>, StoreError> {
+        dashboard::verification_rollups(self, overrides).await
+    }
+
+    async fn recent_run_ids(
+        &self,
+        verification: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<String>, StoreError> {
+        dashboard::recent_run_ids(self, verification, limit).await
     }
 
     async fn run_events(&self, run_id: &str) -> Result<Vec<Event>, StoreError> {

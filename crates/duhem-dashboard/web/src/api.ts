@@ -390,8 +390,56 @@ async function getJson<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function fetchRuns(): Promise<RunsListEntry[]> {
-  return getJson("api/runs.json");
+export interface RunsPage {
+  entries: RunsListEntry[];
+  nextCursor: string | null;
+}
+
+export interface RunOverview {
+  total: number;
+  pass: number;
+  fail: number;
+  inconclusive: number;
+  running: number;
+  verifications: number;
+  failing_verifications: number;
+  recent: RunsListEntry[];
+  trend: ("pass" | "fail" | "inconclusive" | null)[];
+}
+
+export interface VerificationRollup {
+  name: string;
+  runs: number;
+  started_at: string | null;
+  verdict: Verdict | null;
+  status: RunStatus | null;
+}
+
+export async function fetchRuns(query: string): Promise<RunsPage> {
+  const path = query ? `api/runs.json?${query}` : "api/runs.json";
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`GET ${path}: ${res.status}`);
+  const link = res.headers.get("link")?.match(/^<([^>]+)>; rel="next"$/)?.[1];
+  const search = link?.split("?")[1];
+  return {
+    entries: (await res.json()) as RunsListEntry[],
+    nextCursor: search ? new URLSearchParams(search).get("cursor") : null,
+  };
+}
+
+export function fetchOverview(): Promise<RunOverview> {
+  return getJson("api/overview.json");
+}
+
+export function fetchVerificationRollups(): Promise<VerificationRollup[]> {
+  return getJson("api/verifications.json");
+}
+
+export function fetchRecentRuns(name?: string): Promise<RunsListEntry[]> {
+  const path = name
+    ? `api/verifications/${encodeURIComponent(name)}/recent.json`
+    : "api/recent.json";
+  return getJson(path);
 }
 
 export function fetchRun(runId: string): Promise<RunDetail> {

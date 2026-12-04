@@ -20,7 +20,6 @@ import { HashRouter, Route, Routes } from "react-router-dom";
 
 import { AppShell } from "@/components/layout/AppShell";
 import { Toaster } from "@/components/ui/sonner";
-import { RunsProvider } from "@/runs-context";
 import { ThemeProvider } from "@/theme";
 import Overview from "./views/Overview";
 import { runRoutes } from "./views/run-routes";
@@ -32,18 +31,16 @@ export default function App() {
   return (
     <ThemeProvider>
       <HashRouter>
-        <RunsProvider>
-          <AppShell>
-            <Routes>
-              <Route path="/" element={<Overview />} />
-              <Route path="/runs" element={<RunsList />} />
-              <Route path="/verifications" element={<VerificationsList />} />
-              {runRoutes}
-              <Route path="/verification/:name" element={<VerificationPage />} />
-            </Routes>
-          </AppShell>
-          <Toaster />
-        </RunsProvider>
+        <AppShell>
+          <Routes>
+            <Route path="/" element={<Overview />} />
+            <Route path="/runs" element={<RunsList />} />
+            <Route path="/verifications" element={<VerificationsList />} />
+            {runRoutes}
+            <Route path="/verification/:name" element={<VerificationPage />} />
+          </Routes>
+        </AppShell>
+        <Toaster />
       </HashRouter>
     </ThemeProvider>
   );

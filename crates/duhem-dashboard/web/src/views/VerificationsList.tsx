@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { Inbox } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -8,17 +9,22 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useRunsData } from "@/runs-context";
-import { verificationSummaries } from "@/stats";
+import { fetchRecentRuns, fetchVerificationRollups } from "@/api";
+import { usePolledResource } from "@/hooks/use-polled-resource";
 import { StatusBadge, VerdictBadge } from "@/ui";
 
 export default function VerificationsList() {
-  const { runs, error } = useRunsData();
+  const { data, error } = usePolledResource(fetchVerificationRollups);
   const [search] = useSearchParams();
+  const items = data?.filter((item) => item.runs > 0) ?? [];
+  const selected = items.find((item) => item.name === search.get("verification")) ?? items[0];
+  const name = selected?.name;
+  const loadRecent = useCallback(() => fetchRecentRuns(name), [name]);
+  const { data: recent, error: recentError } = usePolledResource(name ? loadRecent : null);
 
   if (error) return <ErrorState error={error} />;
 
-  if (!runs) {
+  if (!data) {
     return (
       <div className="space-y-4">
         <PageHeader title="Verifications" />
@@ -26,9 +32,6 @@ export default function VerificationsList() {
       </div>
     );
   }
-
-  const items = verificationSummaries(runs);
-  const selected = items.find((item) => item.name === search.get("verification")) ?? items[0];
 
   if (!selected) {
     return (
@@ -68,11 +71,11 @@ export default function VerificationsList() {
                       <span className="truncate">{item.name}</span>
                     </Link>
                   </RecordedTooltip>
-                  <VerdictBadge verdict={item.latest?.verdict ?? null} iconOnly className="shrink-0" />
-                  <StatusBadge status={item.status} />
+                  <VerdictBadge verdict={item.verdict} iconOnly className="shrink-0" />
+                  {item.status && <StatusBadge status={item.status} />}
                   <span className="shrink-0 text-muted-foreground">{item.runs} {item.runs === 1 ? "run" : "runs"}</span>
                   <RecordedTimestamp
-                    value={item.latest?.started_at ?? null}
+                    value={item.started_at}
                     label="Latest run"
                     className="ml-auto text-muted-foreground"
                   />
@@ -87,9 +90,11 @@ export default function VerificationsList() {
             <RecordedLine text={selected.name} />
           </CardHeader>
           <CardContent className="space-y-2 px-3">
-            <ul className="divide-y">
-              {selected.recentRuns.map((run) => <RecentRunRow key={run.run_id} run={run} />)}
-            </ul>
+            {recentError ? <ErrorState error={recentError} /> : recent ? (
+              <ul className="divide-y">
+                {recent.map((run) => <RecentRunRow key={run.run_id} run={run} />)}
+              </ul>
+            ) : <Skeleton className="h-24 rounded-xl" />}
             <Link
               to={`/verification/${encodeURIComponent(selected.name)}`}
               className="inline-flex min-h-11 items-center text-brand hover:underline"

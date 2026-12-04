@@ -1,0 +1,58 @@
+name: Public runs API
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: public-runs-api
+
+jobs:
+  public-runs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Measure and validate the public first page
+        shell: bash
+        run: |
+          url='https://duhem-host.fly.dev/api/runs?limit=50'
+          body=$(mktemp)
+          trap 'rm -f "$body"' EXIT
+
+          failures=0
+          timings=()
+          for sample in {1..10}; do
+            if metrics=$(curl --silent --show-error --max-time 5 --max-filesize 8388608 \
+                --output "$body" --write-out '%{http_code} %{time_total}' "$url"); then
+              read -r status seconds <<< "$metrics"
+              if [[ "$status" == 200 ]] && jq -es '
+                  length == 1 and (.[0] |
+                    type == "array" and length >= 1 and length <= 50 and
+                    all(.[]; (.run_id | type == "string" and length > 0)))
+                ' "$body" >/dev/null 2>&1; then
+                timings+=("$seconds")
+                printf 'Sample %02d HTTP %s in %s s\n' "$sample" "$status" "$seconds"
+              else
+                printf '::error::Sample %02d HTTP %s in %s s or invalid page\n' "$sample" "$status" "$seconds"
+                failures=$((failures + 1))
+              fi
+            else
+              printf '::error::Sample %02d request failed (%s)\n' "$sample" "$metrics"
+              failures=$((failures + 1))
+            fi
+            if (( sample < 10 )); then sleep 3; fi
+          done
+
+          # Failed attempts rank last. The ninth of ten is the nearest-rank p90.
+          p90=failed
+          if (( failures <= 1 )); then
+            p90=$(printf '%s\n' "${timings[@]}" | LC_ALL=C sort -n | sed -n '9p')
+          fi
+          printf 'p90 %s s across 10 attempts, %s failed\n' "$p90" "$failures" | tee -a "$GITHUB_STEP_SUMMARY"
+          if (( failures > 0 )) || ! awk -v p90="$p90" 'BEGIN { exit !(p90 < 1) }'; then
+            echo '::error::Public runs API requires zero failures and p90 below 1 s'
+            exit 1
+          fi

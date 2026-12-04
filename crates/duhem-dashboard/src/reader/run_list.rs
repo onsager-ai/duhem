@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use chrono::Utc;
-use duhem_evidence::{RunCursor, RunRecord, RunRootFilter, verification_name};
+use duhem_evidence::{
+    RunCursor, RunDisplayState, RunRecord, RunRootFilter, RunTreeFilter, verification_name,
+};
 
 use super::{
     EvidenceReader, ReaderError, distributed,
@@ -23,10 +25,27 @@ impl EvidenceReader {
     pub async fn list_page(
         &self,
         filter: &RunRootFilter,
+        facets: &RunTreeFilter,
         before: Option<&RunCursor>,
         limit: u32,
     ) -> Result<(Vec<RunsListEntry>, Option<RunCursor>), ReaderError> {
-        let mut page = self.store.run_root_page(filter, before, limit + 1).await?;
+        let filtered = facets.verification.is_some()
+            || !facets.verdicts.is_empty()
+            || !facets.statuses.is_empty()
+            || facets.from.is_some()
+            || facets.to.is_some();
+        let mut page = if filtered {
+            let overrides = if facets.verdicts.is_empty() && facets.statuses.is_empty() {
+                Vec::new()
+            } else {
+                self.distributed_display_states().await?
+            };
+            self.store
+                .filtered_run_roots(filter, facets, before, limit + 1, &overrides)
+                .await?
+        } else {
+            self.store.run_root_page(filter, before, limit + 1).await?
+        };
         let next = if page.len() > limit as usize {
             page.pop();
             page.last().cloned()
@@ -68,16 +87,113 @@ impl EvidenceReader {
             .map(|record| lineage_entry(record, &by_id, &child_ids, numbers))
             .collect();
         for entry in &mut entries {
-            if let Some(coverage) = self.coverage(&entry.run_id, records, Utc::now()).await? {
-                let ids = descendant_run_ids(&entry.run_id, records);
-                entry.verdict = distributed::verdict(
-                    &coverage,
-                    tree_verdict(self.store.as_ref(), records, &ids).await?,
-                );
-                entry.status = coverage.status;
+            if let Some(state) = self
+                .distributed_display_state(&entry.run_id, records)
+                .await?
+            {
+                entry.verdict = state.verdict;
+                entry.status = state.status;
             }
         }
         sort_newest_first(&mut entries);
+        Ok(entries)
+    }
+    pub(super) async fn distributed_display_state(
+        &self,
+        root: &str,
+        records: &[RunRecord],
+    ) -> Result<Option<RunDisplayState>, ReaderError> {
+        let Some(coverage) = self.coverage(root, records, Utc::now()).await? else {
+            return Ok(None);
+        };
+        let ids = descendant_run_ids(root, records);
+        let verdict = distributed::verdict(
+            &coverage,
+            tree_verdict(self.store.as_ref(), records, &ids).await?,
+        );
+        Ok(Some(RunDisplayState {
+            run_id: root.to_string(),
+            verdict,
+            status: coverage.status,
+        }))
+    }
+
+    pub(super) async fn distributed_display_states(
+        &self,
+    ) -> Result<Vec<RunDisplayState>, ReaderError> {
+        let mut states = Vec::new();
+        for root in self.store.distributed_roots().await? {
+            let records = self.store.run_trees(std::slice::from_ref(&root)).await?;
+            states.extend(self.distributed_display_state(&root, &records).await?);
+        }
+        Ok(states)
+    }
+
+    pub async fn overview(&self) -> Result<crate::model::RunOverview, ReaderError> {
+        let overrides = self.distributed_display_states().await?;
+        let counts = self.store.run_overview_counts(&overrides).await?;
+        let mut recent = self.recent_runs(None, 24).await?;
+        let trend = recent
+            .iter()
+            .rev()
+            .map(|row| match row.verdict {
+                Some(duhem_evidence::VerdictState::Pass) => Some("pass"),
+                Some(duhem_evidence::VerdictState::Fail) => Some("fail"),
+                Some(duhem_evidence::VerdictState::Inconclusive(_)) => Some("inconclusive"),
+                None => None,
+            })
+            .collect();
+        recent.truncate(8);
+        Ok(crate::model::RunOverview {
+            counts,
+            recent,
+            trend,
+        })
+    }
+
+    pub async fn verification_rollups(
+        &self,
+    ) -> Result<Vec<duhem_evidence::VerificationRollup>, ReaderError> {
+        let overrides = self.distributed_display_states().await?;
+        Ok(self.store.verification_rollups(&overrides).await?)
+    }
+
+    pub async fn recent_runs(
+        &self,
+        verification: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<RunsListEntry>, ReaderError> {
+        let ids = self.store.recent_run_ids(verification, limit).await?;
+        let mut records = Vec::new();
+        for id in ids {
+            records.extend(self.store.get_run(&id).await?);
+        }
+        let ordinals = self.store.run_numbers(&records).await?;
+        let numbers = records
+            .iter()
+            .map(|record| record.run_id.as_str())
+            .zip(ordinals)
+            .collect();
+        let mut entries = Vec::new();
+        for record in &records {
+            let mut row = lineage_entry(record, &BTreeMap::new(), &BTreeMap::new(), &numbers);
+            if record.lineage.parent_run_id.is_none()
+                && record.status == duhem_evidence::RunStatus::Pending
+            {
+                let members = self
+                    .store
+                    .run_trees(std::slice::from_ref(&record.run_id))
+                    .await?;
+                if let Some(state) = self
+                    .distributed_display_state(&record.run_id, &members)
+                    .await?
+                {
+                    row.status = state.status;
+                    row.verdict = state.verdict;
+                }
+            }
+            entries.push(row);
+        }
         Ok(entries)
     }
 }

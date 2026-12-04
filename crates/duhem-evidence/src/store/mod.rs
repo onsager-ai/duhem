@@ -147,6 +147,43 @@ pub struct RunRootFilter {
     pub pr: Option<String>,
 }
 
+/// Extra dashboard filters match a run anywhere in a selected root's tree.
+#[derive(Default)]
+pub struct RunTreeFilter {
+    pub verification: Option<String>,
+    pub verdicts: Vec<String>,
+    pub statuses: Vec<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct RunDisplayState {
+    pub run_id: String,
+    pub verdict: Option<VerdictState>,
+    pub status: RunStatus,
+}
+
+#[derive(serde::Serialize)]
+pub struct RunOverviewCounts {
+    pub total: u64,
+    pub pass: u64,
+    pub fail: u64,
+    pub inconclusive: u64,
+    pub running: u64,
+    pub verifications: u64,
+    pub failing_verifications: u64,
+}
+
+#[derive(serde::Serialize)]
+pub struct VerificationRollup {
+    pub name: String,
+    pub runs: u64,
+    pub started_at: Option<DateTime<Utc>>,
+    pub verdict: Option<VerdictState>,
+    pub status: Option<RunStatus>,
+}
+
 /// Derive lifecycle at a caller-supplied clock instant. Terminal
 /// markers always win; only unterminated runs consult heartbeat age.
 pub fn derive_run_status(
@@ -262,6 +299,34 @@ pub trait Store: Send + Sync {
 
     /// One-based chronological ordinals by displayed verification name.
     async fn run_numbers(&self, records: &[RunRecord]) -> Result<Vec<u32>, StoreError>;
+
+    async fn filtered_run_roots(
+        &self,
+        scope: &RunRootFilter,
+        filter: &RunTreeFilter,
+        before: Option<&RunCursor>,
+        limit: u32,
+        overrides: &[RunDisplayState],
+    ) -> Result<Vec<RunCursor>, StoreError>;
+
+    async fn distributed_roots(&self) -> Result<Vec<String>, StoreError>;
+
+    async fn run_overview_counts(
+        &self,
+        overrides: &[RunDisplayState],
+    ) -> Result<RunOverviewCounts, StoreError>;
+
+    async fn verification_rollups(
+        &self,
+        overrides: &[RunDisplayState],
+    ) -> Result<Vec<VerificationRollup>, StoreError>;
+
+    /// Newest visible runs, or newest top-level rows for a named verification.
+    async fn recent_run_ids(
+        &self,
+        verification: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<String>, StoreError>;
 
     /// The full event stream for a run, in seq order — the replay
     /// input and the export source.

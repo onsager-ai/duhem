@@ -57,6 +57,14 @@ pub struct RunsListEntry {
     pub children: Option<Vec<RunsListEntry>>,
 }
 
+#[derive(Serialize)]
+pub struct RunOverview {
+    #[serde(flatten)]
+    pub counts: duhem_evidence::RunOverviewCounts,
+    pub recent: Vec<RunsListEntry>,
+    pub trend: Vec<Option<&'static str>>,
+}
+
 /// `GET /api/runs/:run_id`.
 #[derive(Debug, Clone, Serialize)]
 pub struct RunDetail {

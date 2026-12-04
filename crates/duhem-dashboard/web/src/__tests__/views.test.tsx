@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import RunsList, { matchesFilters, triageRank } from "../views/RunsList";
 import { Breadcrumbs, crumbsFor } from "../components/layout/Breadcrumbs";
 import { publishRunBreadcrumbDetail } from "../run-breadcrumb";
-import { RunsProvider } from "../runs-context";
 import {
   Artifacts,
   CheckSummary,
@@ -20,12 +19,10 @@ import {
 } from "../views/CheckPage";
 import type { RunStatus, RunsListEntry, TraceEvent } from "../api";
 
-// RunsList now reads the shared runs context; the provider fetches via the
-// stubbed global fetch, so wrapping it feeds the same entries.
 function renderRuns(ui: ReactElement, path = "/runs") {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <RunsProvider>{ui}</RunsProvider>
+      {ui}
     </MemoryRouter>,
   );
 }

@@ -1,6 +1,8 @@
 import { Inbox } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
+import { RecentRunRow } from "@/components/RecentRunRow";
+import { RecordedTimestamp } from "@/components/RecordedTimestamp";
 import { RecordedLine, RecordedTooltip } from "@/components/RecordedLine";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/states";
@@ -8,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRunsData } from "@/runs-context";
 import { verificationSummaries } from "@/stats";
-import { formatStartedAt, StatusBadge, VerdictBadge } from "@/ui";
+import { StatusBadge, VerdictBadge } from "@/ui";
 
 export default function VerificationsList() {
   const { runs, error } = useRunsData();
@@ -54,38 +56,29 @@ export default function VerificationsList() {
             <CardTitle id="recorded-verifications" className="text-lg">Recorded verifications</CardTitle>
           </CardHeader>
           <CardContent className="px-3">
-            <table className="dashboard-table" aria-labelledby="recorded-verifications">
-              <thead>
-                <tr>
-                  <th scope="col">Verification</th>
-                  <th scope="col">Latest verdict</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Runs</th>
-                  <th scope="col" className="dashboard-date-column">Latest run</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr key={item.name} data-selected={item.name === selected.name}>
-                    <th scope="row">
-                      <RecordedTooltip text={item.name}>
-                        <Link
-                          to={{ search: new URLSearchParams({ verification: item.name }).toString() }}
-                          aria-current={item.name === selected.name ? "true" : undefined}
-                          className="dashboard-row-link text-brand hover:underline"
-                        >
-                          <span className="truncate">{item.name}</span>
-                        </Link>
-                      </RecordedTooltip>
-                    </th>
-                    <td><span className="dashboard-cell-label">Latest verdict</span><VerdictBadge verdict={item.latest?.verdict ?? null} iconOnly /></td>
-                    <td><span className="dashboard-cell-label">State</span><StatusBadge status={item.status} iconOnlyFinished /></td>
-                    <td><span className="dashboard-cell-label">Runs</span>{item.runs}</td>
-                    <td><span className="dashboard-cell-label">Latest run</span>{formatStartedAt(item.latest?.started_at ?? null)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="divide-y" aria-labelledby="recorded-verifications">
+              {items.map((item) => (
+                <li key={item.name} className="dashboard-compact-row" data-selected={item.name === selected.name}>
+                  <RecordedTooltip text={item.name}>
+                    <Link
+                      to={{ search: new URLSearchParams({ verification: item.name }).toString() }}
+                      aria-current={item.name === selected.name ? "true" : undefined}
+                      className="dashboard-row-link font-medium text-brand hover:underline"
+                    >
+                      <span className="truncate">{item.name}</span>
+                    </Link>
+                  </RecordedTooltip>
+                  <VerdictBadge verdict={item.latest?.verdict ?? null} iconOnly className="shrink-0" />
+                  <StatusBadge status={item.status} />
+                  <span className="shrink-0 text-muted-foreground">{item.runs} {item.runs === 1 ? "run" : "runs"}</span>
+                  <RecordedTimestamp
+                    value={item.latest?.started_at ?? null}
+                    label="Latest run"
+                    className="ml-auto text-muted-foreground"
+                  />
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
         <Card className="min-w-0 gap-2 py-3">
@@ -95,25 +88,7 @@ export default function VerificationsList() {
           </CardHeader>
           <CardContent className="space-y-2 px-3">
             <ul className="divide-y">
-              {selected.recentRuns.map((run) => (
-                <li key={run.run_id} className="py-2 first:pt-0">
-                  <div className="flex min-w-0 items-center justify-between gap-2">
-                    <RecordedTooltip text={`${run.verification} #${run.run_number}`}>
-                      <Link
-                        to={`/run/${encodeURIComponent(run.run_id)}`}
-                        className="dashboard-row-link min-w-0 font-medium text-brand hover:underline"
-                      >
-                        <span className="truncate">{run.verification} #{run.run_number}</span>
-                      </Link>
-                    </RecordedTooltip>
-                    <VerdictBadge verdict={run.verdict} iconOnly />
-                  </div>
-                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <StatusBadge status={run.status} iconOnlyFinished />
-                    <span>{formatStartedAt(run.started_at)}</span>
-                  </p>
-                </li>
-              ))}
+              {selected.recentRuns.map((run) => <RecentRunRow key={run.run_id} run={run} />)}
             </ul>
             <Link
               to={`/verification/${encodeURIComponent(selected.name)}`}

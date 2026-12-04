@@ -190,8 +190,7 @@
   }
 }
 
-/* The dashboard's overview and verification index share the same
-   table layout. Labels stay alongside values when space is limited. */
+/* Overview and verification history place the supporting card beside the list when it fits. */
 .dashboard-with-aside {
   display: grid;
   align-items: start;
@@ -204,45 +203,17 @@
   }
 }
 
-.dashboard-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  text-align: start;
+.dashboard-compact-row {
+  display: flex;
+  min-width: 0;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: var(--onsager-space-2);
   font-size: var(--onsager-font-size-control);
 }
 
-.dashboard-table th,
-.dashboard-table td {
-  padding: 0.25rem var(--onsager-space-2);
-  text-align: start;
-}
-
-.dashboard-table thead th {
-  border-bottom-width: 1px;
-  color: var(--muted-foreground);
-  font-weight: 500;
-}
-
-.dashboard-table .dashboard-date-column {
-  width: 12rem;
-}
-
-.dashboard-table tbody tr + tr {
-  border-top-width: 1px;
-}
-
-.dashboard-table tr[data-selected="true"] {
+.dashboard-compact-row[data-selected="true"] {
   background: var(--secondary);
-}
-
-.dashboard-cell-label {
-  display: none;
-}
-
-.dashboard-table [data-slot="badge"] {
-  max-width: 100%;
-  white-space: normal;
 }
 
 .dashboard-row-link {
@@ -291,33 +262,6 @@
 @media (pointer: coarse) {
   .dashboard-row-link, .recorded-line > summary, .tree-row-label > .recorded-line > summary {
     min-height: 44px;
-  }
-}
-
-@media (max-width: 620px) {
-  .dashboard-table thead {
-    position: absolute;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .dashboard-table,
-  .dashboard-table tbody,
-  .dashboard-table tr,
-  .dashboard-table th,
-  .dashboard-table td {
-    display: block;
-  }
-
-  .dashboard-table td {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
-    gap: var(--onsager-space-2);
-  }
-
-  .dashboard-cell-label {
-    display: inline;
-    color: var(--muted-foreground);
   }
 }
 

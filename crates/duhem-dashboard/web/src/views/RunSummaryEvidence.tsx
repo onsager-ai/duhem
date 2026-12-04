@@ -74,57 +74,49 @@ export function RecordedOutcomes({ run }: { run: RunDetail }) {
   return (
     <section className="min-w-0 rounded-xl border bg-card p-3" aria-labelledby="recorded-outcomes">
       <h3 id="recorded-outcomes" className="mb-2 text-lg font-semibold">Recorded outcomes</h3>
-      <table className="dashboard-table" aria-labelledby="recorded-outcomes">
-        <thead>
-          <tr>
-            <th scope="col">Criterion</th>
-            <th scope="col">Check</th>
-            <th scope="col">Verdict</th>
-          </tr>
-        </thead>
-        <tbody>
-          {run.criteria.flatMap((criterion) => {
-            const description = vd?.criterion(criterion.id)?.description;
-            const base = `/run/${encodeURIComponent(run.run_id)}`;
-            const criterionCell = (
-              <th scope="row">
-                <RecordedTooltip text={criterion.id}>
-                  <Link to={`${base}/criterion/${encodeURIComponent(criterion.id)}`} className="dashboard-row-link text-brand hover:underline">
-                    <span className="truncate">{criterion.id}</span>
-                  </Link>
-                </RecordedTooltip>
+      <ul className="divide-y" aria-labelledby="recorded-outcomes">
+        {run.criteria.flatMap((criterion) => {
+          const description = vd?.criterion(criterion.id)?.description;
+          const base = `/run/${encodeURIComponent(run.run_id)}`;
+          const criterionLink = (
+            <RecordedTooltip text={criterion.id}>
+              <Link to={`${base}/criterion/${encodeURIComponent(criterion.id)}`} className="dashboard-row-link font-medium text-brand hover:underline">
+                <span className="truncate">{criterion.id}</span>
+              </Link>
+            </RecordedTooltip>
+          );
+          if (criterion.checks.length === 0) {
+            return (
+              <li key={criterion.id}>
+                <div className="dashboard-compact-row">
+                  {criterionLink}
+                  <span className="text-muted-foreground"><span className="sr-only">Check </span>—</span>
+                  <VerdictBadge verdict={criterion.verdict} iconOnly className="ml-auto shrink-0" />
+                </div>
                 {description && <RecordedLine text={description} />}
-              </th>
+              </li>
             );
-            if (criterion.checks.length === 0) {
-              return (
-                <tr key={criterion.id}>
-                  {criterionCell}
-                  <td><span className="dashboard-cell-label">Check</span>—</td>
-                  <td><span className="dashboard-cell-label">Criterion verdict</span><VerdictBadge verdict={criterion.verdict} iconOnly /></td>
-                </tr>
-              );
-            }
-            return criterion.checks.map((check) => {
-              const pair = `${criterion.id}::${check.id}`;
-              return (
-                <tr key={pair}>
-                  {criterionCell}
-                  <td>
-                    <span className="dashboard-cell-label">Check</span>
-                    <RecordedTooltip text={check.id}>
-                      <Link to={`${base}/check/${encodeURIComponent(pair)}`} className="dashboard-row-link text-brand hover:underline">
-                        <span className="truncate">{check.id}</span>
-                      </Link>
-                    </RecordedTooltip>
-                  </td>
-                  <td><span className="dashboard-cell-label">Verdict</span><VerdictBadge verdict={check.verdict} iconOnly /></td>
-                </tr>
-              );
-            });
-          })}
-        </tbody>
-      </table>
+          }
+          return criterion.checks.map((check) => {
+            const pair = `${criterion.id}::${check.id}`;
+            return (
+              <li key={pair}>
+                <div className="dashboard-compact-row">
+                  {criterionLink}
+                  <span aria-hidden="true" className="text-muted-foreground">·</span>
+                  <RecordedTooltip text={check.id}>
+                    <Link to={`${base}/check/${encodeURIComponent(pair)}`} className="dashboard-row-link text-brand hover:underline">
+                      <span className="truncate">{check.id}</span>
+                    </Link>
+                  </RecordedTooltip>
+                  <VerdictBadge verdict={check.verdict} iconOnly className="ml-auto shrink-0" />
+                </div>
+                {description && <RecordedLine text={description} />}
+              </li>
+            );
+          });
+        })}
+      </ul>
     </section>
   );
 }

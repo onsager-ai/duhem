@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Flag } from "lucide-react";
+import { CircleCheck, CircleX } from "lucide-react";
 
 // Small shared presentation helpers.
 
@@ -48,7 +48,7 @@ export function VerdictBadge({
   }
   const family = verdictFamily(verdict);
   const Icon = family === "pass" || family === "fail" ? verdictIcons[family] : null;
-  const showIconOnly = iconOnly && Icon !== null;
+  const showIconOnly = iconOnly;
   return (
     <Badge
       variant={family ?? "none"}
@@ -67,27 +67,23 @@ export function VerdictBadge({
 export function StatusBadge({
   status,
   className,
-  iconOnlyFinished = false,
 }: {
   status: RunStatus;
   className?: string;
-  iconOnlyFinished?: boolean;
 }) {
-  const showFlag = iconOnlyFinished && status === "finished";
+  if (status === "finished") return null;
   const variant =
     status === "running"
       ? "live"
-      : status === "finished"
-        ? "none"
-        : status === "aborted"
-          ? "fail"
-          : "inconclusive";
+      : status === "aborted"
+        ? "fail"
+        : "inconclusive";
   return (
-    <Badge variant={variant} className={cn("gap-1.5", showFlag && "px-1.5", className)} title={showFlag ? "Finished" : undefined}>
+    <Badge variant={variant} className={cn("shrink-0 gap-1.5", className)}>
       {status === "running" && (
         <span className="size-1.5 rounded-full bg-live motion-safe:animate-pulse" />
       )}
-      {showFlag ? <><Flag aria-hidden="true" /><span className="sr-only">{status}</span></> : status}
+      {status}
     </Badge>
   );
 }

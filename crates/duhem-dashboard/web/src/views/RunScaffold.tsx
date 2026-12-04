@@ -8,9 +8,7 @@ import {
   ChevronRight,
   CircleCheck,
   CircleX,
-  Flag,
   Layers,
-  Timer,
   UserRound,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -44,6 +42,7 @@ import { assertionKey, isExplicitAssertion, deliveryLayerLabel, groupTimeline, s
 import { groupLoops, stepNavigation } from "../step-presentation";
 import { LoopGroup } from "../components/LoopGroup";
 import { RecordedLine, RecordedTooltip } from "../components/RecordedLine";
+import { RecordedTimestamp } from "../components/RecordedTimestamp";
 import { RailSplitter } from "../components/RailSplitter";
 import { LifecycleRailRow } from "../components/LifecycleRailRow";
 import {
@@ -69,7 +68,7 @@ import {
   type SuiteCriterionNode,
   type SuiteStatus,
 } from "../suite-tree";
-import { VerdictBadge, formatDuration } from "../ui";
+import { StatusBadge, VerdictBadge, formatDuration } from "../ui";
 import { CiContext } from "../components/CiContext";
 import { VerdictMark } from "../components/brand/VerdictMark";
 import { CopyRunId, runNumberLabel } from "../components/RunIdentity";
@@ -81,7 +80,6 @@ import {
   firstFailedAssertion,
   firstFailedCheck,
   firstFailedLifecycle,
-  utcStamp,
   verdictWord,
   type BandTone,
   type FirstFailure,
@@ -780,11 +778,8 @@ function useFirstFailure(run: RunDetail): BandFailure | null {
   };
 }
 
-// The run header's verdict band (#563, compact-only since #694): one line
-// with the verdict mark and word, verification, run number, tally,
-// duration and finish time, plus a truncated first-failure line on fail.
-// Brand §8: no gradients, shadows or glows; monochrome apart from the
-// verdict colour.
+// Keep the run identity and its metadata in separate lines so the latter
+// stays together even when a long verification name wraps.
 export function VerdictBand({
   run,
   connection,
@@ -799,12 +794,11 @@ export function VerdictBand({
     run.status !== "running" && run.verdict?.startsWith("inconclusive:")
       ? run.verdict.slice("inconclusive:".length)
       : null;
-  const finished =
-    run.status === "running"
-      ? null
-      : utcStamp(finishedAt(run.started_at, run.duration_ms));
-  const started = utcStamp(run.started_at);
-  const stamp = finished ?? started;
+  const finish = run.status === "running" ? null : finishedAt(run.started_at, run.duration_ms);
+  const finishIsValid = finish !== null && !Number.isNaN(finish.getTime());
+  const startIsValid = run.started_at !== null && !Number.isNaN(Date.parse(run.started_at));
+  const stamp = finishIsValid ? finish : startIsValid ? run.started_at : null;
+  const tally = criteriaTally(run);
   return (
     <div data-testid="verdict-band" className="min-w-0">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -833,39 +827,40 @@ export function VerdictBand({
             {runNumberLabel(run)}
           </span>
         </h2>
-        <CopyRunId runId={run.run_id} />
-        <span
-          data-testid="verdict-summary"
-          className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground"
-        >
-          <span aria-hidden="true">·</span>
-          <span className="font-medium text-foreground">{criteriaTally(run)}</span>
-          {run.status !== "running" && run.duration_ms != null && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 tabular-nums">
-                <Timer className="size-4" aria-hidden="true" />
-                <span className="sr-only">Duration </span>{formatDuration(run.duration_ms)}
-              </span>
-            </>
-          )}
-          {stamp && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 tabular-nums" data-testid="verdict-time" title={finished ? "Finished" : undefined}>
-                {finished ? <><Flag className="size-4" aria-hidden="true" /><span className="sr-only">finished </span></> : "started "}
-                <time dateTime={stamp.iso} title={stamp.iso}>
-                  {stamp.text}
-                </time>
-              </span>
-            </>
-          )}
-        </span>
+        <CopyRunId runId={run.run_id} className="pointer-coarse:size-11" />
+        {["aborted", "orphaned"].includes(run.status) && run.verdict !== null && <StatusBadge status={run.status} />}
         <CiContext branch={run.branch} pr={run.pr} ci_url={run.ci_url} />
         {run.status === "running" && (
           <span className="text-xs text-muted-foreground">{connection}</span>
         )}
       </div>
+      <div
+        data-testid="verdict-summary"
+        className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[0.9375rem] text-muted-foreground"
+      >
+        <span className="font-medium text-foreground">
+          {tally.count}{tally.total > 0 && <span className="sr-only"> passed</span>}
+        </span>
+        {run.status !== "running" && run.duration_ms != null && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">
+              <span className="sr-only">Duration </span>{formatDuration(run.duration_ms)}
+            </span>
+          </>
+        )}
+        {stamp && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="min-w-0" data-testid="verdict-time">
+              <RecordedTimestamp value={stamp} label={finishIsValid ? "Finished" : "Started"} />
+            </span>
+          </>
+        )}
+      </div>
+      {tally.lifecycleFailures && (
+        <p className="text-[0.9375rem] text-muted-foreground">{tally.lifecycleFailures}</p>
+      )}
       {showFirstFailure && <FirstFailureLink run={run} />}
     </div>
   );

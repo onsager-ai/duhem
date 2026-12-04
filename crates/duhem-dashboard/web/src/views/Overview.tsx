@@ -1,7 +1,7 @@
 import { Inbox } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { RecordedTooltip } from "@/components/RecordedLine";
+import { RecentRunRow } from "@/components/RecentRunRow";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { CardsSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { VerdictTrend } from "@/components/VerdictTrend";
@@ -10,9 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useRunsData } from "@/runs-context";
-import { RunNumberLink } from "@/components/RunIdentity";
 import { computeStats } from "@/stats";
-import { formatStartedAt, StatusBadge, VerdictBadge } from "@/ui";
 
 export default function Overview() {
   const { runs, error } = useRunsData();
@@ -61,22 +59,36 @@ export default function Overview() {
           <CardTitle className="text-lg">Recorded health</CardTitle>
         </CardHeader>
         <CardContent className="px-3">
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 [&_dt]:text-[0.9375rem] [&_dt]:text-muted-foreground [&_dd]:font-semibold">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 [&_dt]:text-[0.9375rem] [&_dt]:text-muted-foreground [&_dd]:-order-1 [&_dd]:text-lg [&_dd]:font-semibold [&_dd]:tabular-nums [&>div]:flex [&>div]:flex-col">
             <div>
               <dt>Pass rate</dt>
-              <dd>{s.passRate === null ? "—" : `${Math.round(s.passRate * 100)}% · ${s.pass} / ${s.pass + s.fail + s.inconclusive} decided`}</dd>
+              <dd>
+                {s.passRate === null ? "—" : (
+                  <>
+                    {Math.round(s.passRate * 100)}%{" "}
+                    <span className="ml-1.5 text-[0.9375rem] font-normal text-muted-foreground">
+                      {s.pass}/{s.pass + s.fail + s.inconclusive} decided
+                    </span>
+                  </>
+                )}
+              </dd>
             </div>
             <div>
               <dt>Failing verifications</dt>
-              <dd>{s.failingVerifications} / {s.verifications}</dd>
+              <dd>{s.failingVerifications}/{s.verifications}</dd>
             </div>
             <div>
-              <dt>Running runs</dt>
+              <dt>Running</dt>
               <dd>{s.running}</dd>
             </div>
             <div>
               <dt>Recorded runs</dt>
-              <dd>{s.total} · {s.verifications} verification{s.verifications === 1 ? "" : "s"}</dd>
+              <dd>
+                {s.total}{" "}
+                <span className="ml-1.5 text-[0.9375rem] font-normal text-muted-foreground">
+                  {s.verifications} verification{s.verifications === 1 ? "" : "s"}
+                </span>
+              </dd>
             </div>
           </dl>
         </CardContent>
@@ -88,38 +100,9 @@ export default function Overview() {
             <CardTitle id="recent-runs" className="text-lg">Recent runs</CardTitle>
           </CardHeader>
           <CardContent className="px-3">
-            <table className="dashboard-table" aria-labelledby="recent-runs">
-              <thead>
-                <tr>
-                  <th scope="col">Run</th>
-                  <th scope="col">Verdict</th>
-                  <th scope="col">State</th>
-                  <th scope="col" className="dashboard-date-column">Started</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.recent.map((run) => (
-                  <tr key={run.run_id}>
-                    <th scope="row">
-                      <div className="flex min-w-0 items-center gap-2">
-                      <RecordedTooltip text={run.verification}>
-                        <Link
-                          to={`/verification/${encodeURIComponent(run.verification)}`}
-                          className="dashboard-row-link text-brand hover:underline"
-                        >
-                          <span className="truncate">{run.verification}</span>
-                        </Link>
-                      </RecordedTooltip>
-                      <RunNumberLink run={run} className="dashboard-row-link shrink-0 text-[0.9375rem] text-brand" />
-                      </div>
-                    </th>
-                    <td><span className="dashboard-cell-label">Verdict</span><VerdictBadge verdict={run.verdict} iconOnly /></td>
-                    <td><span className="dashboard-cell-label">State</span><StatusBadge status={run.status} iconOnlyFinished /></td>
-                    <td><span className="dashboard-cell-label">Started</span>{formatStartedAt(run.started_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="divide-y" aria-labelledby="recent-runs">
+              {s.recent.map((run) => <RecentRunRow key={run.run_id} run={run} linkVerification />)}
+            </ul>
           </CardContent>
         </Card>
         <Card className="min-w-0 gap-2 py-3">

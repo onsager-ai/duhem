@@ -136,6 +136,17 @@ pub struct RunRecord {
     pub scope: RunScope,
 }
 
+/// Last row from a newest-first page, including the tie breaker.
+pub type RunCursor = (DateTime<Utc>, String);
+
+/// Scope exact matches to top-level runs.
+#[derive(Default)]
+pub struct RunRootFilter {
+    pub repo: Option<String>,
+    pub branch: Option<String>,
+    pub pr: Option<String>,
+}
+
 /// Derive lifecycle at a caller-supplied clock instant. Terminal
 /// markers always win; only unterminated runs consult heartbeat age.
 pub fn derive_run_status(
@@ -237,6 +248,20 @@ pub trait Store: Send + Sync {
 
     /// All runs, most recent first.
     async fn list_runs(&self) -> Result<Vec<RunRecord>, StoreError>;
+
+    /// Select top-level IDs before loading their evidence or descendants.
+    async fn run_root_page(
+        &self,
+        filter: &RunRootFilter,
+        before: Option<&RunCursor>,
+        limit: u32,
+    ) -> Result<Vec<RunCursor>, StoreError>;
+
+    /// Load records only for the selected roots and their descendants.
+    async fn run_trees(&self, roots: &[String]) -> Result<Vec<RunRecord>, StoreError>;
+
+    /// One-based chronological ordinals by displayed verification name.
+    async fn run_numbers(&self, records: &[RunRecord]) -> Result<Vec<u32>, StoreError>;
 
     /// The full event stream for a run, in seq order — the replay
     /// input and the export source.

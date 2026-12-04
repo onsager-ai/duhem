@@ -12,7 +12,6 @@
 //! independent roots. Run grouping and rollups derive from recorded
 //! store state; the dashboard never invents a verdict.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -22,9 +21,9 @@ use duhem_evidence::{
 use thiserror::Error;
 
 use crate::model::{
-    ArtifactRef, CheckDetail, CheckRef, CriterionDetail, CriterionHistory, EntryKind,
-    FailingAssertion, FailingCheck, FailingRequest, FailureEnvelope, HistoryRun, RunDetail,
-    RunDiff, RunsListEntry, SpanModel, VerificationHistory,
+    ArtifactRef, CheckDetail, CheckRef, CriterionDetail, CriterionHistory, FailingAssertion,
+    FailingCheck, FailingRequest, FailureEnvelope, HistoryRun, RunDetail, RunDiff, SpanModel,
+    VerificationHistory,
 };
 
 mod diff;
@@ -33,10 +32,11 @@ mod distributed;
 mod distributed_tests;
 mod native;
 mod run_detail;
+mod run_list;
 mod tree;
 
 use diff::{CheckProjection, diff_criteria, project_run};
-use tree::{descendant_run_ids, run_numbers, tree_verdict};
+use tree::{descendant_run_ids, tree_verdict};
 
 mod lifecycle;
 mod mime;
@@ -123,43 +123,6 @@ impl EvidenceReader {
         };
         let events = self.store.run_events(run_id).await?;
         Ok(Some(RunEvidence { record, events }))
-    }
-
-    /// `GET /api/runs`: a recorded-lineage tree. Top-level rows have
-    /// no parent; every descendant is nested under its recorded parent.
-    pub async fn list(&self) -> Result<Vec<RunsListEntry>, ReaderError> {
-        let records = self.store.list_runs().await?;
-        let by_id: BTreeMap<&str, &RunRecord> = records
-            .iter()
-            .map(|record| (record.run_id.as_str(), record))
-            .collect();
-        let mut child_ids: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for record in &records {
-            if let Some(parent) = record.lineage.parent_run_id.as_deref() {
-                child_ids
-                    .entry(parent)
-                    .or_default()
-                    .push(record.run_id.as_str());
-            }
-        }
-        let numbers = run_numbers(&records);
-        let mut entries: Vec<RunsListEntry> = records
-            .iter()
-            .filter(|record| record.lineage.parent_run_id.is_none())
-            .map(|record| lineage_entry(record, &by_id, &child_ids, &numbers))
-            .collect();
-        for entry in &mut entries {
-            if let Some(coverage) = self.coverage(&entry.run_id, &records, Utc::now()).await? {
-                let ids = descendant_run_ids(&entry.run_id, &records);
-                entry.verdict = distributed::verdict(
-                    &coverage,
-                    tree_verdict(self.store.as_ref(), &records, &ids).await?,
-                );
-                entry.status = coverage.status;
-            }
-        }
-        sort_newest_first(&mut entries);
-        Ok(entries)
     }
 
     pub async fn check_detail(
@@ -323,7 +286,7 @@ impl EvidenceReader {
         let Some(run) = self.load(run_id).await? else {
             return Ok(None);
         };
-        let records = self.store.list_runs().await?;
+        let records = self.store.run_trees(&[run_id.to_string()]).await?;
         let tree_ids = descendant_run_ids(run_id, &records);
         let tree_wide = tree_ids.len() > 1;
         let verdict = if tree_wide {
@@ -552,54 +515,6 @@ pub fn events_to_jsonl(events: &[Event]) -> String {
         }
     }
     out
-}
-
-fn sort_newest_first(entries: &mut [RunsListEntry]) {
-    // Newest first; runs with no parseable start sink to the bottom —
-    // a bare `Reverse(Option)` would float them to the top instead,
-    // since `None < Some` pre-reversal.
-    entries.sort_by_key(|e| (e.started_at.is_none(), std::cmp::Reverse(e.started_at)));
-}
-
-fn lineage_entry(
-    record: &RunRecord,
-    by_id: &BTreeMap<&str, &RunRecord>,
-    child_ids: &BTreeMap<&str, Vec<&str>>,
-    numbers: &BTreeMap<&str, u32>,
-) -> RunsListEntry {
-    let mut children: Vec<RunsListEntry> = child_ids
-        .get(record.run_id.as_str())
-        .into_iter()
-        .flatten()
-        .filter_map(|id| by_id.get(id).copied())
-        .map(|child| lineage_entry(child, by_id, child_ids, numbers))
-        .collect();
-    children.sort_by_key(|child| (child.started_at, child.run_id.clone()));
-    let has_children = !children.is_empty();
-    RunsListEntry {
-        target_repo: record.scope.target_repo.clone(),
-        branch: record.scope.branch.clone(),
-        pr: record.scope.pr.clone(),
-        ci_url: record.scope.ci_url.clone(),
-        run_id: record.run_id.clone(),
-        verification: verification_name(&record.verification),
-        run_number: numbers
-            .get(record.run_id.as_str())
-            .copied()
-            .unwrap_or_default(),
-        started_at: Some(record.started_at),
-        duration_ms: record.duration_ms,
-        verdict: record.verdict,
-        kind: if has_children {
-            EntryKind::RunSet
-        } else {
-            EntryKind::Leaf
-        },
-        status: record.status,
-        parent_run_id: record.lineage.parent_run_id.clone(),
-        origin: record.lineage.origin,
-        children: has_children.then_some(children),
-    }
 }
 
 fn build_run_detail(run: &RunEvidence) -> RunDetail {

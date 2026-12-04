@@ -332,6 +332,9 @@ pub trait Store: Send + Sync {
     /// input and the export source.
     async fn run_events(&self, run_id: &str) -> Result<Vec<Event>, StoreError>;
 
+    /// Recorded events of one kind, ordered by sequence.
+    async fn run_events_of_kind(&self, run_id: &str, kind: &str) -> Result<Vec<Event>, StoreError>;
+
     /// Events with `seq > after`, in seq order. `after = -1` returns
     /// the full stream. This is the live-tail primitive for SSE.
     async fn events_after(&self, run_id: &str, after: i64) -> Result<Vec<Event>, StoreError>;

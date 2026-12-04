@@ -419,6 +419,20 @@ impl Store for SqliteStore {
         self.events_after(run_id, -1).await
     }
 
+    async fn run_events_of_kind(&self, run_id: &str, kind: &str) -> Result<Vec<Event>, StoreError> {
+        let lines: Vec<String> = sqlx::query_scalar(
+            "SELECT payload FROM events WHERE run_id = ? AND kind = ? ORDER BY seq",
+        )
+        .bind(run_id)
+        .bind(kind)
+        .fetch_all(&self.pool)
+        .await?;
+        lines
+            .iter()
+            .map(|line| serde_json::from_str(line).map_err(StoreError::from))
+            .collect()
+    }
+
     async fn events_after(&self, run_id: &str, after: i64) -> Result<Vec<Event>, StoreError> {
         let lines: Vec<String> = sqlx::query_scalar(
             "SELECT payload FROM events WHERE run_id = ? AND seq > ? ORDER BY seq",

@@ -49,6 +49,20 @@ async fn export_produces_a_self_contained_tree() {
     }
     rows.iter().for_each(assert_static_lifecycle);
 
+    let overview: Value =
+        serde_json::from_slice(&std::fs::read(out.path().join("api/overview.json")).unwrap())
+            .unwrap();
+    assert_eq!(overview["total"], 2);
+    assert_eq!(overview["pass"], 1);
+    assert_eq!(overview["fail"], 1);
+    assert!(out.path().join("api/recent.json").is_file());
+    assert!(out.path().join("api/verifications.json").is_file());
+    assert!(
+        out.path()
+            .join("api/verifications/login/recent.json")
+            .is_file()
+    );
+
     // Per-run snapshots + the wire-format event stream.
     for run_id in ["01J0000000000000000000000A", "01J0000000000000000000000B"] {
         assert!(out.path().join(format!("api/runs/{run_id}.json")).is_file());

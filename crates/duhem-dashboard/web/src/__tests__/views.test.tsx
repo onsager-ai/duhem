@@ -58,6 +58,28 @@ function leaf(
 }
 
 describe("RunsList", () => {
+  it("fetches only the current page and follows its continuation with filters", async () => {
+    const path = "api/runs.json?repo=example%2Fapp";
+    const olderPath = `${path}&cursor=older`;
+    const fetch = vi.fn(async (target: string) => {
+      const entries = target === olderPath ? [leaf("older", "fail")] : [leaf("newest", "pass")];
+      return new Response(JSON.stringify(entries.map((entry) => ({
+        ...entry, target_repo: "example/app",
+      }))), {
+        headers: target === path ? { Link: `</${olderPath}>; rel="next"` } : {},
+      });
+    });
+    vi.stubGlobal("fetch", fetch);
+
+    renderRuns(<RunsList />, "/runs?repo=example%2Fapp");
+    expect(await screen.findByTitle("newest")).toBeTruthy();
+    expect(fetch.mock.calls.map(([target]) => target)).toEqual([path]);
+    fireEvent.click(screen.getByRole("button", { name: "Older runs" }));
+    expect(await screen.findByTitle("older")).toBeTruthy();
+    expect(screen.queryByTitle("newest")).toBeNull();
+    expect(fetch.mock.calls.map(([target]) => target)).toEqual([path, olderPath]);
+  });
+
   it("filters CI context on top-level runs before showing descendants", async () => {
     stubRuns([
       {

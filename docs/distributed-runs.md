@@ -117,6 +117,10 @@ recorded descendants. When more roots match, the response includes a
 filters and continue from the opaque `cursor`. A response with no next link
 ends the traversal. Invalid limits and malformed cursors return HTTP 400.
 Newer runs recorded during traversal appear on a fresh first page.
+The Runs view also accepts `verification` by name, comma-separated `verdict`
+and `status` values, and inclusive `from` and `to` UTC dates
+(`YYYY-MM-DD`). These filters select a root when any run in its tree matches
+all of them.
 
 The Runs view applies filters across recorded history. Overview counts include
 all visible recorded runs, including descendants, while the recent list and

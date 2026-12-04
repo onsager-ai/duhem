@@ -30,7 +30,7 @@ const CATALOG: &str = "
                         WHEN COALESCE(
                             (SELECT MAX(e.ts) FROM events e
                              WHERE e.run_id = r.run_id AND e.kind = 'run_heartbeat'), r.started_at
-                        ) > ? THEN 'running' ELSE 'orphaned' END
+                        ) > (SELECT cutoff FROM read_clock) THEN 'running' ELSE 'orphaned' END
                ) AS status
         FROM visible JOIN runs r USING (run_id)
         LEFT JOIN run_verdicts verdicts USING (run_id)
@@ -41,7 +41,7 @@ const CATALOG: &str = "
     )
 ";
 
-async fn catalog<'a>(
+async fn projections<'a>(
     store: &SqliteStore,
     overrides: &[RunDisplayState],
 ) -> Result<QueryBuilder<'a, Sqlite>, StoreError> {
@@ -51,14 +51,10 @@ async fn catalog<'a>(
     query.push_bind(store.legacy_verification_names().await?);
     query.push(")), overrides AS (SELECT json_extract(value, '$.run_id') AS run_id, json_extract(value, '$.verdict') AS verdict, json_extract(value, '$.status') AS status FROM json_each(");
     query.push_bind(serde_json::to_string(overrides)?);
-    query.push(")), ").push(VISIBLE).push(", ");
-    let (prefix, suffix) = CATALOG
-        .split_once('?')
-        .expect("catalog has a heartbeat cutoff");
     query
-        .push(prefix)
+        .push(")), read_clock(cutoff) AS (VALUES (")
         .push_bind(heartbeat_cutoff())
-        .push(suffix);
+        .push(")) ");
     Ok(query)
 }
 
@@ -70,8 +66,12 @@ pub(super) async fn run_overview_counts(
     store: &SqliteStore,
     overrides: &[RunDisplayState],
 ) -> Result<RunOverviewCounts, StoreError> {
-    let row = catalog(store, overrides)
+    let row = projections(store, overrides)
         .await?
+        .push(", ")
+        .push(VISIBLE)
+        .push(", ")
+        .push(CATALOG)
         .push(
             ", ranked AS (
                 SELECT verdict, status, ROW_NUMBER() OVER (
@@ -105,8 +105,12 @@ pub(super) async fn verification_rollups(
     store: &SqliteStore,
     overrides: &[RunDisplayState],
 ) -> Result<Vec<VerificationRollup>, StoreError> {
-    let rows = catalog(store, overrides)
+    let rows = projections(store, overrides)
         .await?
+        .push(", ")
+        .push(VISIBLE)
+        .push(", ")
+        .push(CATALOG)
         .push(
             ", ranked AS (
                 SELECT name, started_at, verdict, status,
@@ -203,10 +207,23 @@ pub(super) async fn filtered_run_roots(
     limit: u32,
     overrides: &[RunDisplayState],
 ) -> Result<Vec<RunCursor>, StoreError> {
-    let mut query = catalog(store, overrides).await?;
+    let mut query = projections(store, overrides).await?;
     query.push(" SELECT r.started_at, r.run_id FROM runs r WHERE r.parent_run_id IS NULL");
     super::root_scope(&mut query, scope, before);
-    query.push(" AND r.run_id IN (SELECT root_id FROM catalog WHERE 1");
+    // Seek on root order first. The correlated walk visits only candidate
+    // trees, and EXISTS stops as soon as it finds a matching descendant.
+    query
+        .push(
+            " AND EXISTS (
+                WITH RECURSIVE visible(run_id, root_id) AS (
+                    SELECT r.run_id, r.run_id
+                    UNION ALL
+                    SELECT child.run_id, visible.root_id
+                    FROM visible JOIN runs child ON child.parent_run_id = visible.run_id
+                ), ",
+        )
+        .push(CATALOG)
+        .push(" SELECT 1 FROM catalog WHERE 1");
     for (column, value) in [
         ("name = ", &filter.verification),
         ("substr(started_at, 1, 10) >= ", &filter.from),

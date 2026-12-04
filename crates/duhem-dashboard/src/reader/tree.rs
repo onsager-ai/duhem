@@ -72,7 +72,9 @@ pub(super) async fn tree_verdict(
         {
             continue;
         }
-        let events = store.run_events(&leaf.run_id).await?;
+        let events = store
+            .run_events_of_kind(&leaf.run_id, "claim_scope_declared")
+            .await?;
         if duhem_evidence::claim_scope::claim_scope(&events)
             .and_then(|scope| scope.distributed.expected_partition)
             .is_some_and(|partition| {
@@ -125,7 +127,7 @@ pub(super) async fn tree_verdict(
         {
             continue;
         }
-        let events = store.run_events(id).await?;
+        let events = store.run_events_of_kind(id, "native_run_finished").await?;
         verdict = duhem_judge::native_gate(
             verdict,
             events.iter().filter_map(|event| match &event.payload {

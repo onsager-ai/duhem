@@ -383,6 +383,7 @@ export default function RunsList() {
   const loadPage = useCallback(() => fetchRuns(queryString), [queryString]);
   const { data: page, error } = usePolledResource(loadPage);
   const runs = page?.entries ?? null;
+  const nextCursor = page?.nextCursor;
 
   // Plain file hosts serve the full snapshot and ignore query parameters.
   const scopedRuns = useMemo(
@@ -395,7 +396,9 @@ export default function RunsList() {
   );
   const [selectOpen, setSelectOpen] = useState(false);
   const { data: rollups } = usePolledResource(selectOpen ? fetchVerificationRollups : null);
-  const verifications = [...new Set([...(rollups?.map((item) => item.name) ?? []), ...(verification ? [verification] : [])])];
+  const names = new Set(rollups?.map((item) => item.name));
+  if (verification) names.add(verification);
+  const verifications = [...names].sort((a, b) => a.localeCompare(b));
 
   const filteredLeaves = useMemo(
     () =>
@@ -655,17 +658,17 @@ export default function RunsList() {
           />
         )
       )}
-      {(cursor || page?.nextCursor) && (
+      {(cursor || nextCursor) && (
         <nav aria-label="Run pages" className="flex flex-wrap gap-2">
           {cursor && (
             <Button variant="outline" onClick={() => update((next) => next.delete("cursor"))}>
               Newest runs
             </Button>
           )}
-          {page?.nextCursor && (
+          {nextCursor && (
             <Button variant="outline" onClick={() => {
               const next = new URLSearchParams(params);
-              next.set("cursor", page.nextCursor!);
+              next.set("cursor", nextCursor);
               setParams(next);
             }}>
               Older runs

@@ -5,10 +5,10 @@ import { useWidthMode } from "@/hooks/use-width-mode";
 import { cn } from "@/lib/utils";
 import { AppSidebar } from "./AppSidebar";
 import { CommandMenu } from "./CommandMenu";
+import { Breadcrumbs } from "./Breadcrumbs";
 import { TopBar } from "./TopBar";
 
-// The persistent app frame: fixed sidebar (desktop) / drawer (mobile),
-// sticky top bar, and a content column. Wraps every route.
+// The persistent app frame and mobile navigation drawer.
 export function AppShell({ children }: { children: ReactNode }) {
   const [mobileNav, setMobileNav] = useState(false);
   const [cmdkOpen, setCmdkOpen] = useState(false);
@@ -27,10 +27,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 border-r md:block">
-        <AppSidebar brandHeading />
-      </aside>
-
       <Sheet open={mobileNav} onOpenChange={setMobileNav}>
         <SheetContent side="left" className="w-60 p-0">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
@@ -38,7 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </SheetContent>
       </Sheet>
 
-      <div className="flex min-h-screen flex-col md:pl-60">
+      <div className="flex min-h-screen flex-col">
         <TopBar
           onMenu={() => setMobileNav(true)}
           onSearch={() => setCmdkOpen(true)}
@@ -47,10 +43,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         />
         <main
           className={cn(
-            "mx-auto w-full flex-1 px-4 py-6 md:px-8 md:py-8",
-            wide ? "max-w-none" : "max-w-6xl",
+            "mx-auto w-full min-w-0 flex-1 px-4 py-4 md:px-6 md:py-6",
+            wide ? "max-w-none" : "max-w-[1240px]",
           )}
         >
+          <Breadcrumbs />
           {children}
         </main>
       </div>

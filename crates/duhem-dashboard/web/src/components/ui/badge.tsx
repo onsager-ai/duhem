@@ -5,7 +5,7 @@ import { Slot } from "radix-ui"
 import { cn } from "@/lib/utils"
 
 const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3",
+  "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-(--onsager-radius-badge) border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3",
   {
     variants: {
       variant: {
@@ -19,10 +19,10 @@ const badgeVariants = cva(
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-brand underline-offset-4 [a&]:hover:underline",
         // Verdict variants — soft tinted pills that read in light + dark.
-        pass: "border-pass/25 bg-pass/10 text-pass [a&]:hover:bg-pass/20",
-        fail: "border-fail/25 bg-fail/10 text-fail [a&]:hover:bg-fail/20",
+        pass: "border-pass/25 bg-(--onsager-status-good-fill) text-pass [a&]:hover:bg-pass/20",
+        fail: "border-fail/25 bg-(--onsager-status-bad-fill) text-fail [a&]:hover:bg-fail/20",
         inconclusive:
-          "border-inconclusive/30 bg-inconclusive/10 text-inconclusive [a&]:hover:bg-inconclusive/20",
+          "border-inconclusive/30 bg-(--onsager-status-watch-fill) text-inconclusive [a&]:hover:bg-inconclusive/20",
         live: "border-live/30 bg-live/10 text-live [a&]:hover:bg-live/20",
         none: "border-border text-muted-foreground",
       },

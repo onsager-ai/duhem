@@ -86,7 +86,7 @@ describe("verificationSummaries", () => {
     const login = summaries.find((v) => v.name === "login")!;
     expect(login.runs).toBe(1);
     expect(login.latest?.run_id).toBe("login");
-    expect(login.recent).toEqual(["fail"]);
+    expect(login.recentRuns.map((run) => run.verdict)).toEqual(["fail"]);
     const checkout = summaries.find((v) => v.name === "checkout")!;
     expect(checkout.status).toBe("running");
   });

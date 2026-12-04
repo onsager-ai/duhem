@@ -1,3 +1,5 @@
+import { CircleCheck, CircleX, SquareHelp } from "lucide-react";
+
 // Small shared presentation helpers.
 
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +23,12 @@ export function verdictClass(verdict: Verdict | null): string {
   return fam ? `verdict-${fam}` : "verdict-none";
 }
 
+const verdictIcons = {
+  pass: CircleCheck,
+  fail: CircleX,
+  inconclusive: SquareHelp,
+};
+
 export function VerdictBadge({
   verdict,
   className,
@@ -37,13 +45,16 @@ export function VerdictBadge({
       </Badge>
     );
   }
+  const family = verdictFamily(verdict);
+  const Icon = family ? verdictIcons[family] : null;
   return (
     <Badge
-      variant={verdictFamily(verdict) ?? "none"}
+      variant={family ?? "none"}
       className={className}
       title={verdict}
     >
-      {compact ? verdictFamily(verdict) : verdict}
+      {Icon && <Icon aria-hidden="true" />}
+      {compact ? family : verdict}
     </Badge>
   );
 }

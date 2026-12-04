@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { CardsSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { VerdictTrend } from "@/components/VerdictTrend";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useRunsData } from "@/runs-context";
@@ -31,7 +31,7 @@ function StatCard({
     <Card>
       <CardContent className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-muted-foreground">
+          <span className="text-[0.9375rem] font-medium text-muted-foreground">
             {label}
           </span>
           <Icon className="size-4 text-muted-foreground/70" />
@@ -39,7 +39,7 @@ function StatCard({
         <div className={cn("text-3xl font-semibold tabular-nums", tone)}>
           {value}
         </div>
-        {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
+        {hint && <div className="text-[0.9375rem] text-muted-foreground">{hint}</div>}
       </CardContent>
     </Card>
   );
@@ -87,7 +87,7 @@ export default function Overview() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid sm:grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard
           label="Pass rate"
           value={s.passRate === null ? "—" : `${Math.round(s.passRate * 100)}%`}
@@ -117,59 +117,53 @@ export default function Overview() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-1">
-          <CardContent className="flex flex-col gap-4">
-            <div className="text-sm font-medium">Recent trend</div>
-            <VerdictTrend trend={s.trend} />
-            <dl className="mt-1 space-y-1.5 text-sm">
-              <TrendRow tone="bg-pass" label="Pass" value={s.pass} />
-              <TrendRow tone="bg-fail" label="Fail" value={s.fail} />
-              <TrendRow
-                tone="bg-inconclusive"
-                label="Inconclusive"
-                value={s.inconclusive}
-              />
-            </dl>
+      <div className="dashboard-with-aside">
+        <Card className="min-w-0">
+          <CardHeader className="px-4">
+            <CardTitle id="recent-runs" className="text-lg">Recent runs</CardTitle>
+          </CardHeader>
+          <CardContent className="px-4">
+            <table className="dashboard-table" aria-labelledby="recent-runs">
+              <thead>
+                <tr>
+                  <th scope="col">Run</th>
+                  <th scope="col">Verdict</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Started</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.recent.map((run) => (
+                  <tr key={run.run_id}>
+                    <th scope="row">
+                      <Link
+                        to={`/verification/${encodeURIComponent(run.verification)}`}
+                        className="mr-2 text-brand hover:underline"
+                      >
+                        {run.verification}
+                      </Link>
+                      <RunNumberLink run={run} className="text-[0.9375rem] text-brand" />
+                    </th>
+                    <td><span className="dashboard-cell-label">Verdict</span><VerdictBadge verdict={run.verdict} /></td>
+                    <td><span className="dashboard-cell-label">State</span><StatusBadge status={run.status} /></td>
+                    <td><span className="dashboard-cell-label">Started</span>{formatStartedAt(run.started_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </CardContent>
         </Card>
-
-        <Card className="lg:col-span-2">
-          <CardContent className="flex flex-col gap-1">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-medium">Recent runs</span>
-              <Link
-                to="/runs"
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                all runs →
-              </Link>
-            </div>
-            <ul className="divide-y">
-              {s.recent.map((r) => (
-                <li
-                  key={r.run_id}
-                  className="flex items-center gap-3 py-2 text-sm"
-                >
-                  {/* The number is per verification, so the name stays
-                      visible at every width (#694). */}
-                  <Link
-                    to={`/verification/${encodeURIComponent(r.verification)}`}
-                    className="min-w-0 truncate text-muted-foreground hover:text-foreground"
-                  >
-                    {r.verification}
-                  </Link>
-                  <RunNumberLink run={r} className="shrink-0 text-foreground" />
-                  <span className="ml-auto hidden shrink-0 text-xs text-muted-foreground md:block">
-                    {formatStartedAt(r.started_at)}
-                  </span>
-                  <div className="flex gap-1">
-                    <StatusBadge status={r.status} />
-                    <VerdictBadge verdict={r.verdict} />
-                  </div>
-                </li>
-              ))}
-            </ul>
+        <Card className="min-w-0">
+          <CardHeader className="px-4">
+            <CardTitle className="text-lg">Recent trend</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4 px-4">
+            <VerdictTrend trend={s.trend} />
+            <dl className="mt-1 space-y-1.5">
+              <TrendRow tone="bg-pass" label="Pass" value={s.pass} />
+              <TrendRow tone="bg-fail" label="Fail" value={s.fail} />
+              <TrendRow tone="bg-inconclusive" label="Inconclusive" value={s.inconclusive} />
+            </dl>
           </CardContent>
         </Card>
       </div>

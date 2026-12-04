@@ -1321,3 +1321,38 @@ tr.assertion td { font-size: 0.85rem; padding-left: 2.4rem; }
 }
 
 } /* @layer components — end evidence-view (legacy) styles */
+
+.check-overview {
+  margin-bottom: var(--onsager-space-4);
+}
+
+.check-overview .check-summary {
+  min-width: 0;
+  margin: 0;
+  padding: var(--onsager-space-4);
+  border-width: 1px;
+  border-radius: var(--onsager-radius-card);
+  background: var(--card);
+}
+
+.check-overview .check-summary.tone-fail {
+  background: var(--onsager-status-bad-fill);
+}
+
+.check-overview .check-summary.tone-inconclusive {
+  background: var(--onsager-status-watch-fill);
+}
+
+.check-overview :is(.failure-index, .failure-values dt) {
+  font-size: var(--onsager-font-size-control);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.check-overview :is(.failure-values dd, .failure-rule, .failure-reason) {
+  font-size: var(--onsager-font-size-control);
+}
+
+.check-overview .failure-rule {
+  margin-block: var(--onsager-space-2) 0;
+}

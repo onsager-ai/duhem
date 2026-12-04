@@ -1,11 +1,11 @@
 import { LayoutDashboard, ListChecks, ShieldCheck } from "lucide-react";
 
-// Primary navigation — shared by the sidebar and the ⌘K palette.
+// Primary navigation — shared by the header, drawer and command menu.
 //
 // `match` decides which top-level item is highlighted for the current
 // path. It is deliberately broader than the `to` prefix: a run detail
 // lives at `/run/:id` (singular) and a check at `/run/:id/check/...`,
-// but both belong under "Runs" (`/runs`, plural) — so the rail keeps
+// but both belong under "Runs" (`/runs`, plural) — so the header keeps
 // Runs active while you drill into a run's evidence. Same for a single
 // verification (`/verification/:name`) under "Verifications".
 export const NAV = [

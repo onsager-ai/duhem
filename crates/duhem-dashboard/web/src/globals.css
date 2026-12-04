@@ -5,129 +5,54 @@
    provider. `@custom-variant dark` lets `dark:` utilities key off it. */
 @custom-variant dark (&:is(.dark *));
 
-/* ---- Design tokens -------------------------------------------------- */
-/* Brand palette per docs/duhem-brand.md §5: monochrome-dominant. The
-   primary is ink (near-black on light, near-white on dark); neutrals
-   carry a trace of the navy hue (256); the navy accent `--brand` appears
-   only where a hue is wanted. Verdict colors (pass/fail/inconclusive plus
-   the running accent) are first-class semantic tokens so both the shadcn
-   components and the bespoke evidence views read from one place; every
-   one clears WCAG AA as text on the page and on its own 10% tint.
-   Values are oklch for perceptually-even light/dark pairs. */
-
+/* Map dashboard components to the bundled Onsager roles. The theme
+   provider sets data-theme before paint and when the preference changes. */
 :root {
-  --radius: 0.625rem;
+  --radius: var(--onsager-radius-control);
 
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.21 0.006 256);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.006 256);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.006 256);
+  --background: var(--onsager-canvas);
+  --foreground: var(--onsager-ink);
+  --card: var(--onsager-surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
 
-  --primary: oklch(0.21 0.006 256);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.004 256);
-  --secondary-foreground: oklch(0.21 0.006 256);
-  --muted: oklch(0.967 0.004 256);
-  --muted-foreground: oklch(0.53 0.014 256);
-  --accent: oklch(0.967 0.004 256);
-  --accent-foreground: oklch(0.21 0.006 256);
-  --destructive: oklch(0.54 0.2 27);
+  --primary: var(--foreground);
+  --primary-foreground: var(--card);
+  --secondary: var(--onsager-raised);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --muted-foreground: var(--onsager-muted);
+  --accent: var(--secondary);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--fail);
 
-  --border: oklch(0.92 0.004 256);
-  --input: oklch(0.92 0.004 256);
-  --ring: oklch(0.346 0.074 256);
+  --border: var(--onsager-border);
+  --input: var(--border);
+  --ring: var(--onsager-focus);
+  --brand: var(--onsager-link);
+  --brand-foreground: var(--primary-foreground);
 
-  /* Brand accent — deep navy #1E3A5F (docs/duhem-brand.md §5). Used
-     sparingly where a hue is wanted: links, focus rings, the active nav
-     icon. Everything else stays monochrome ink. */
-  --brand: oklch(0.346 0.074 256);
-  --brand-foreground: oklch(0.985 0 0);
+  --pass: var(--onsager-status-good);
+  --pass-foreground: var(--primary-foreground);
+  --fail: var(--onsager-status-bad);
+  --fail-foreground: var(--primary-foreground);
+  --inconclusive: var(--onsager-status-watch);
+  --inconclusive-foreground: var(--primary-foreground);
+  --live: var(--onsager-chart-1);
+  --live-foreground: var(--primary-foreground);
 
-  /* Verdict palette — the semantic heart of the product. */
-  --pass: oklch(0.51 0.14 150);
-  --pass-foreground: oklch(0.98 0.02 150);
-  --fail: oklch(0.54 0.2 27);
-  --fail-foreground: oklch(0.98 0.02 20);
-  --inconclusive: oklch(0.53 0.12 70);
-  --inconclusive-foreground: oklch(0.98 0.02 80);
-  --live: oklch(0.52 0.15 252);
-  --live-foreground: oklch(0.98 0.02 250);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 
-  --sidebar: oklch(0.985 0.002 256);
-  --sidebar-foreground: oklch(0.21 0.006 256);
-  --sidebar-primary: oklch(0.21 0.006 256);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.967 0.004 256);
-  --sidebar-accent-foreground: oklch(0.21 0.006 256);
-  --sidebar-border: oklch(0.92 0.004 256);
-  --sidebar-ring: oklch(0.346 0.074 256);
-
-  /* Scrollbars. The thumb is `--foreground` at low alpha rather than a
-     fixed grey, so it keeps the same optical weight against either
-     background. The track is always transparent. */
-  --scrollbar-thumb: oklch(0.21 0.006 256 / 22%);
-  --scrollbar-thumb-hover: oklch(0.21 0.006 256 / 42%);
-}
-
-.dark {
-  --background: oklch(0.17 0.005 256);
-  --foreground: oklch(0.92 0.004 256);
-  --card: oklch(0.21 0.006 256);
-  --card-foreground: oklch(0.92 0.004 256);
-  --popover: oklch(0.21 0.006 256);
-  --popover-foreground: oklch(0.92 0.004 256);
-
-  --primary: oklch(0.92 0.004 256);
-  --primary-foreground: oklch(0.21 0.006 256);
-  --secondary: oklch(0.27 0.007 256);
-  --secondary-foreground: oklch(0.92 0.004 256);
-  --muted: oklch(0.27 0.007 256);
-  --muted-foreground: oklch(0.71 0.012 256);
-  --accent: oklch(0.27 0.007 256);
-  --accent-foreground: oklch(0.92 0.004 256);
-  --destructive: oklch(0.70 0.19 22);
-
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.74 0.08 252);
-
-  /* The navy accent lifted for a dark ground (same hue family). */
-  --brand: oklch(0.74 0.08 252);
-  --brand-foreground: oklch(0.21 0.03 256);
-
-  --pass: oklch(0.74 0.17 150);
-  --pass-foreground: oklch(0.20 0.05 150);
-  --fail: oklch(0.71 0.18 22);
-  --fail-foreground: oklch(0.18 0.05 20);
-  --inconclusive: oklch(0.80 0.14 82);
-  --inconclusive-foreground: oklch(0.24 0.06 80);
-  --live: oklch(0.72 0.14 250);
-  --live-foreground: oklch(0.18 0.04 250);
-
-  --sidebar: oklch(0.21 0.006 256);
-  --sidebar-foreground: oklch(0.92 0.004 256);
-  --sidebar-primary: oklch(0.92 0.004 256);
-  --sidebar-primary-foreground: oklch(0.21 0.006 256);
-  --sidebar-accent: oklch(0.27 0.007 256);
-  --sidebar-accent-foreground: oklch(0.92 0.004 256);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.74 0.08 252);
-
-  /* Slightly lower alpha than light: a pale thumb on a dark ground
-     reads heavier at equal opacity. */
-  --scrollbar-thumb: oklch(0.92 0.004 256 / 18%);
-  --scrollbar-thumb-hover: oklch(0.92 0.004 256 / 36%);
-}
-
-/* ---- Typography ---------------------------------------------------- */
-/* Inter is bundled (@fontsource-variable/inter, imported in main.tsx):
-   the dashboard is embedded in the binary and must render offline. Mono
-   stays Tailwind's system mono stack. */
-@theme {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", Roboto,
-    sans-serif;
+  --scrollbar-thumb: color-mix(in srgb, var(--foreground) 22%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 42%, transparent);
 }
 
 /* ---- Tailwind theme mapping ---------------------------------------- */
@@ -190,11 +115,17 @@
     cursor: pointer;
   }
   html {
-    font-family: var(--font-sans);
+    font-family: var(--onsager-font-sans);
+    line-height: var(--onsager-line-height-body);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     overflow-x: clip;
   }
+  :focus-visible {
+    outline: var(--onsager-focus-width) solid var(--onsager-focus);
+    outline-offset: var(--onsager-focus-offset);
+  }
+
   body {
     background-color: var(--background);
     color: var(--foreground);
@@ -256,5 +187,128 @@
 @media (prefers-reduced-motion: reduce) {
   .verdict-mark-pulse {
     animation: none;
+  }
+}
+
+/* The dashboard's overview and verification index share the same
+   table layout. Labels stay alongside values when space is limited. */
+.dashboard-with-aside {
+  display: grid;
+  align-items: start;
+  gap: var(--onsager-space-4);
+}
+
+@media (min-width: 960px) {
+  .dashboard-with-aside {
+    grid-template-columns: minmax(0, 7fr) minmax(16rem, 3fr);
+  }
+}
+
+.dashboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: var(--onsager-font-size-control);
+  overflow-wrap: anywhere;
+}
+
+.dashboard-table th,
+.dashboard-table td {
+  padding: var(--onsager-space-2);
+  text-align: start;
+}
+
+.dashboard-table thead th {
+  border-bottom-width: 1px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.dashboard-table tbody tr + tr {
+  border-top-width: 1px;
+}
+
+.dashboard-table tr[data-selected="true"] {
+  background: var(--secondary);
+}
+
+.dashboard-cell-label {
+  display: none;
+}
+
+.dashboard-table [data-slot="badge"] {
+  max-width: 100%;
+  white-space: normal;
+}
+
+@media (max-width: 620px) {
+  .dashboard-table thead {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .dashboard-table,
+  .dashboard-table tbody,
+  .dashboard-table tr,
+  .dashboard-table th,
+  .dashboard-table td {
+    display: block;
+  }
+
+  .dashboard-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    gap: var(--onsager-space-2);
+  }
+
+  .dashboard-cell-label {
+    display: inline;
+    color: var(--muted-foreground);
+  }
+}
+
+.run-summary-with-tree,
+.check-overview {
+  display: grid;
+  align-items: start;
+  gap: var(--onsager-space-4);
+}
+
+.run-first-failure:empty {
+  display: none;
+}
+
+.summary-tree .criterion-tree-parent {
+  position: static;
+  background: transparent;
+}
+
+.summary-tree .criterion-sticky-runway {
+  display: none;
+}
+
+.summary-tree .run-results-nav {
+  padding-bottom: 0;
+}
+
+@media (min-width: 960px) {
+  .run-summary-with-tree {
+    grid-template-columns: minmax(15rem, 1fr) minmax(0, 3fr);
+  }
+
+  .run-summary-with-tree > div {
+    grid-column: 2;
+  }
+
+  .summary-tree {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (min-width: 1100px) {
+  .check-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

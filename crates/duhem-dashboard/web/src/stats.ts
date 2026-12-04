@@ -94,7 +94,7 @@ export interface VerificationSummary {
   name: string;
   runs: number;
   latest: RunsListEntry | null;
-  recent: Family[]; // oldest → newest, up to 12
+  recentRuns: RunsListEntry[]; // newest first
   status: RunStatus;
 }
 
@@ -114,10 +114,7 @@ export function verificationSummaries(
       name,
       runs: runs.length,
       latest: newestFirst[0] ?? null,
-      recent: newestFirst
-        .slice(0, 12)
-        .reverse()
-        .map((e) => verdictFamily(e.verdict)),
+      recentRuns: newestFirst.slice(0, 12),
       status: newestFirst[0]?.status ?? "finished",
     });
   }

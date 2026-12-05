@@ -2,7 +2,7 @@
 
 **IN PROGRESS · 2026-12-05**
 
-Duhem's independent inventory retains all 280 original rows, including supporting operations outside the denominator. The lane comparisons use their own units of scope and evidence. Semon and Ostrom self-audit comparisons remain open. [Merged parity rubric, lines 1–21](https://github.com/onsager-ai/onsager/blob/2c39f23998f2791613e839f8808faf8efacdda67/docs/interface-parity.md#L1-L21)
+Duhem's independent inventory retains all 280 original rows, including supporting operations outside the denominator. The lane comparisons use their own units of scope and evidence. Semon’s self-audit comparison is the only lane comparison still open. [Merged parity rubric, lines 1–21](https://github.com/onsager-ai/onsager/blob/2c39f23998f2791613e839f8808faf8efacdda67/docs/interface-parity.md#L1-L21)
 
 ## Scope and scoring
 
@@ -674,11 +674,137 @@ The audited manifests identify 0.2.0 and include nine MCP tools. The probed inst
 
 Pinned CI covers nine MCP tools, selected CLI/MCP byte equality and argument errors, personal API boundaries, a personal-library browser journey and selected packaged consumer checks. HTTP/UI selectors, permission boundaries and error representations differ. No exact-pin dedicated Viewer or Curated run was identified. `tests/mcp.rs:134–397,411–443`, `tests/personal_web.rs:114–1041`, `.github/workflows/ci.yml:205–236,1380–1444`, `scripts/npm-consumer-check.sh:76–151`. [Pinned CI](https://github.com/onsager-ai/tolmap/actions/runs/47517459487) · [Pinned npm consumer checks](https://github.com/onsager-ai/tolmap/actions/runs/47246673657)
 
-### Semon and Ostrom
+### Semon
 
-**Semon.** The lane self-audit comparison is pending. The independently pinned Viewer remains in the census during the pause on web work. Ostrom’s display of selected Semon results is a delegated projection. The source audit and retained CI evidence above stand independently of the missing comparison.
+The lane self-audit comparison is pending. The independently pinned Viewer remains in the census during the pause on web work. Ostrom’s display of selected Semon results is a delegated projection. The source audit and retained CI evidence above stand independently of the missing comparison.
 
-**Ostrom.** The lane self-audit comparison is pending. The separately planned MCP work and the UX audit have distinct acceptance evidence. The independent matrix above describes the pinned implementation, with exact-pin and authenticated runtime questions explicitly marked.
+### Ostrom
+
+Ostrom accepted the reconciliation of all 80 lane capabilities and 85 Duhem inventory rows. The comparison uses Ostrom source `6d7819a407ef7ac3393043b457507dc39beb169c` and its self-audit at `4000e7ad3a3e72e3069f563b47e100b52e46969f`. The independent inventory above still uses `93c2c6d0c1055d5248f2fa72fb670f5893d64c15` and its original scoring. The intervening change in #978 adds indexes and batches T3 reconciliation writes, which can affect refresh timing. The interface entry points, permissions, dashboard and CI definitions used here are identical at the two source pins. The earlier CLI/daemon observation remains tied to `2ec299704b54447342bed7cd47d9bae02b754c53`. Exact-pin execution, authenticated MCP discovery and owner dashboard behavior remain unverified for this comparison. The MCP delivery and UX audit have their own acceptance evidence. [Source pin](https://github.com/onsager-ai/ostrom/tree/6d7819a407ef7ac3393043b457507dc39beb169c) · [Original self-audit](https://github.com/onsager-ai/ostrom/blob/4000e7ad3a3e72e3069f563b47e100b52e46969f/docs/audits/interface-parity-6d7819a4.md) · [#978 source diff](https://github.com/onsager-ai/ostrom/compare/93c2c6d0...6d7819a4) · [Reconciliation write loop](https://github.com/onsager-ai/ostrom/blob/6d7819a407ef7ac3393043b457507dc39beb169c/src/platform/t3-supervisor.ts#L277)
+
+| Counting rule on lane scope | CLI | MCP | Private HTTP | v2 UI |
+| --- | ---: | ---: | ---: | ---: |
+| Original Ostrom self-audit | 42/56 | 5/56 | 77/80 | 51/80 |
+| Reconciled dedicated entry points or views | 41/56 | 5/56 | 77/80 | 30/80 |
+| Reconciled dedicated or usable record projections | 50/56 | 6/56 | 77/80 | 50/80 |
+
+The CLI count gains eight projections over the original mixed scoring. Nine projections contribute to the final usable count because the original 42 already included the current-goal subset in CAP-08. MCP has five dedicated tools, including the pending decision list for CAP-14, plus the usable goal records embedded in the lane list. A dedicated entry point can still narrow arguments or records. The 56 CLI and MCP rows exclude the 24 owner-only controls in CAP-57–80. Those 24 remain in scope for HTTP and UI. These counts measure source presence at the named scope. Contract compliance follows the rubric findings above.
+
+#### Resolved row differences
+
+All Ostrom path and line anchors in this subsection refer to `6d7819a407ef7ac3393043b457507dc39beb169c`. Unqualified platform file names are under `src/platform/`.
+
+| Capability | Reconciled source evidence |
+| --- | --- |
+| CAP-28 policy events, CAP-42 Factory analytics, CAP-49 fleet hosts, CAP-50 waits, CAP-52 GitHub checks, CAP-53 agents, CAP-54 runs | CLI `status` returns usable readouts for open policy events, fixed Factory metrics, hosts, open waits, selected check records, recent/live agents and live/latest/stalled runs via the health summary. Count each as a projection. `cli.ts:657–658`, `api.ts:317–329`, `policy-observer.ts:76–121`. |
+| CAP-51 linked T3 PRs | CLI `digest` includes linked PR records with a last wake in JSON and Markdown. This corrects the inventory attribution to `status`. `cli.ts:657–663`, `digest.ts:73,94–97,132–137`. |
+| CAP-08 goal list and CAP-09 measured lane goal | CLI's goal list covers active lanes and latest incomplete goals. MCP `list_lanes` includes sanitized current-goal records with lane, statement, metric, target and week. Count CAP-08 as a projection on both. CAP-09 still lacks an MCP lane selector and independently evaluated measured metric. `cli.ts:763–777`, `status-mcp.ts:24–29,128`, `status-mcp-sanitize.ts:57–65,107–121`, `api.ts:461–469`. |
+| CAP-14 decision list and other MCP summaries | `list_open_decisions` is the dedicated MCP decision-list tool and returns sanitized pending records. CLI and HTTP also support filtering. Policy, spend, adoption, fleet hosts, waits, agents and runs appear in MCP as totals or availability only, so they add zero usable rows. `cli.ts:710–713`, `api.ts:361–363`, `status-mcp.ts:15–31,129`, `status-mcp-sanitize.ts:69–103,159–186`. |
+| CAP-40 native Semon spend rollups | CLI invokes Semon locally. HTTP serves cached or summarized spend and Semon analytics under separate operations. `cli.ts:1190–1194`, `api.ts:199,261`. |
+| CAP-45 merged PR sync and CAP-48 adoption collection | CLI PR sync reads configured repositories and a lookback window, then posts `{prs}`. The private HTTP upload accepts an already collected payload. Full adoption collection runs from CLI. Private HTTP offers callable Kirzner and feed subcollectors, plus separate raw adoption ingest. The subcollectors are partial coverage for CAP-48. Counting them as presence would yield 78/80, while the agreed count for complete HTTP operations is 77/80. `cli.ts:525–606,821–827,1273–1279`, `api.ts:62–63,191–194,241–249,715–743`. |
+| CAP-43 owner interaction rollups and CAP-44 Worker pilot attempts | CLI digest exposes daily interaction totals, short of the named breakdown. UI pilot metrics are grouped by tier and failure reason. HTTP supplies individual attempt records and filters for host, job kind, tier, bucket and days. The UI loses CAP-44 under the usable-record rule. `digest.ts:85–97,146–148`, `api.ts:195,203–212`, `store.ts:2938`, `dashboard-v2.html:4272–4286`. |
+| CAP-52 GitHub PR checks and CAP-37 pricing pilot | System Activity shows usable check records merged with linked T3 PRs, resolving D07's UI unknown. The spend and pilot acceptance views serve separate reads. No active v2 pricing-pilot report view was located for D23. `dashboard-v2.html:3422–3448,3503–3509,3655–3658,3710,4277–4286`, `cli.ts:817`, `api.ts:256–258`. |
+| CAP-64 owner resolution, CAP-65 retract and CAP-77–80 lifecycle | The owner API accepts approve, defer and reject, with optional answer text for reply. The browser submits a reply as approval with text. The API supports retract and all four session lifecycle actions. The UI offers settle, unsettle and archive. The UI gaps are retract and unarchive. `m4-control.ts:20,34,263–290,335–370`, `dashboard-v2.html:4843–4846,4906,4948–4969,6858–6859,6873`. |
+| D82 connector setup | Machine pair/start and pair/poll account for the connector-side HTTP operations. Local diagnostics, credential renewal and owner pairing decisions have distinct contracts. `ostrom-cli.ts:8–12`, `connector-cli.ts:115–140`, `connector-check.ts:58`, `connector-edge.ts:317–379`. |
+
+Decision verification by decision ID and by audit ID split into CAP-16 and CAP-17. Their HTTP handlers begin at `api.ts:384` and `api.ts:374` respectively. Decision show starts at `api.ts:385`. The CLI answer and verify branches start at `cli.ts:716,725`. The goal-self methods are recognized at `api.ts:432–439` and dispatched at `api.ts:444–445`.
+
+#### Owner boundaries and gap closure
+
+All 24 CAP-57–80 rows have substantive owner boundaries under E01. Six owner reads require verified owner access. The other 18 cover confirmation issuance and protected mutations. Pairing, unlinking and T3 session actions are reserved for the verified owner. Production owner decisions also bind confirmation to the owner subject and browser origin. CAP-56, the orchestrator host catalog, stays in all four denominators because its route uses proxy access without the owner-only route check. `AGENTS.md:11–15`, `api.ts:141–175`, `m4-write-policy.ts:95–118,202–236`, `m4-control.ts:185–240,263–290,369–381`.
+
+The audit documents 16 scope exclusions. At the source pin **0/16** have both a registry entry and a required CI comparison under IP-04. The owner enforcement above already exists in source. Ostrom's December 7 P0 plan is to codify E01–E16 in the registry and CI parity gate, beginning with CLI/MCP. P1 covers lane and check-in work, and P2 covers remaining UI/HTTP gaps. These remain plans. The exact-pin CI and agent configuration runs passed their existing gates. Neither includes the planned parity comparison. `.github/workflows/ci.yml:17,55–67,71–82,86–123`. [Ostrom gap closure plan](https://github.com/onsager-ai/ostrom/blob/4000e7ad3a3e72e3069f563b47e100b52e46969f/docs/audits/interface-parity-6d7819a4.md#gap-closure-plan) · [Exact-pin CI](https://github.com/onsager-ai/ostrom/actions/runs/47525178251) · [Agent configuration CI](https://github.com/onsager-ai/ostrom/actions/runs/47525178270)
+
+Eleven Duhem rows sit wholly outside the lane census. E13 covers D01 machine liveness, while CAP-01 still includes user-facing health. E14 covers raw ingest and producer plumbing in D10/D11/D16/D22/D24/D25. E06/E08 cover D82 connector setup, E09 covers D83 outbox OAuth, E10 covers D84 Telegram trial and E02–E05 cover D85 startup and status authorization. E15 excludes upload and source-specific collector components of D08/D20 while keeping their full CLI operations in CAP-45/CAP-48. E07, E11, E12 and E16 cover local credential provisioning, an inbox trial, legacy binaries and the paused native preview. `api.ts:140,196–197,203–212,251–261,592–595,709–710,785–789`, `cli.ts:809–834,1014,1055–1124,1180–1188`, `status-mcp.ts:188–224`, `connector-cli.ts:115–140`, `package.json:10–18`, `apps/ios/README.md:3–6,11–20,25–32`. [Lane exclusions E01–E16](https://github.com/onsager-ai/ostrom/blob/4000e7ad3a3e72e3069f563b47e100b52e46969f/docs/audits/interface-parity-6d7819a4.md#L128-L143)
+
+#### Ostrom row mapping
+
+D01–D85 refer to the Duhem Ostrom inventory rows above in table order. CAP rows that share a Duhem row distinguish contracts or outcomes grouped in the inventory. CAP-01 combines D02/D03. D21, D38, D40 and D43 each split into two capabilities, and D74 splits into four. With the 11 rows outside lane scope, this reconciles 85 Duhem rows to 80 lane rows.
+
+The four cell positions are CLI, MCP, private HTTP and v2 UI. **D** is a dedicated entry point or view, **P** a usable projection or subset, **A** aggregate information only, **S** an incomplete write with callable suboperations, **X** the E01 scope exclusion and **–** missing. The lane originally used D for all its counted cells. The path prefixes below point to `src/platform/cli.ts` (c), `src/platform/status-mcp.ts` (m), `src/platform/api.ts` (h) and `src/platform/dashboard-v2.html` (u) at the Ostrom comparison pin.
+
+| Lane | Capability | Duhem | Original lane | Reconciled | Pinned entry points |
+| --- | --- | --- | --- | --- | --- |
+| CAP-01 | Read platform status | D02, D03 | `DDDD` | `DDDP` | `status` c:657 · `status_summary` m:127 · `GET /health/summary` h:317 / `GET /dashboard` h:282 · `Overview and health readouts` u:3195, u:3503 |
+| CAP-02 | Read digest by window | D26 | `DDDD` | `DDDD` | `digest` c:659 · `read_latest_digest` m:131 · `GET /digest` h:331 · `Digest window` u:2286 |
+| CAP-03 | List lanes | D39 | `DDDD` | `DDDD` | `lane list` c:754 · `list_lanes` m:128 · `GET /lanes` h:399 · `Lane directory` u:5171 |
+| CAP-04 | Read one lane | D40 | `D–DD` | `D–DP` | `lane show` c:756 · `GET /lanes/{slug}` h:470 · `Lane profile` u:6485 |
+| CAP-05 | Read lane activity and linked PRs | D40 | `––DD` | `––DD` | `GET /lanes/{slug}/detail` h:450 · `Lane timeline and PRs` u:5761, u:6485 |
+| CAP-06 | Create lane | D41 | `D–D–` | `D–D–` | `lane create` c:749 · `POST /lanes` h:400 |
+| CAP-07 | Update lane | D42 | `D–D–` | `D–D–` | `lane update` c:758 · `PUT /lanes/{slug}` h:438 |
+| CAP-08 | List goals | D43 | `D–DD` | `PPDP` | `goal get` c:763 (active lanes and incomplete goals) · `GET /goals` h:402 · `Lane directory goals` u:5171 |
+| CAP-09 | Read a lane goal and measured metric | D43 | `D–DD` | `D–DP` | `goal get <slug>` c:763 · `GET /lanes/{slug}/goal` h:461 / `GET /goals?lane=…` h:402 · `Lane goal from detail` u:6485, u:6503 |
+| CAP-10 | Set goal | D44 | `D–D–` | `D–D–` | `goal set or goal-self set` c:780, c:786 · `PUT /lanes/{slug}/goal` h:471 / `POST /lanes/{slug}/goal/self` h:444 |
+| CAP-11 | Complete goal | D45 | `D–D–` | `D–D–` | `goal complete or goal-self complete` c:782, c:788 · `POST /lanes/{slug}/goal/complete` h:472 / `POST /lanes/{slug}/goal/self` h:445 |
+| CAP-12 | Read goal audit history | D46 | `D–D–` | `D–D–` | `goal audit` c:784 · `GET /goals/audit` h:409 (socket only) |
+| CAP-13 | Run goal drift audit | D47 | `D–D–` | `D–D–` | `goal audit-drift` c:1166 · `POST /goals/audit-drift` h:416 |
+| CAP-14 | List decisions | D32 | `DDDD` | `DDDP` | `decision list` c:710 · `list_open_decisions` m:129 (pending only) · `GET /decisions` h:362 · `Owner inbox and history` u:4990, u:5091 |
+| CAP-15 | Read one decision | D33 | `D–DD` | `D–DP` | `decision show` c:714 · `GET /decisions/{id}` h:385 · `Selected decision from inbox records` u:5072 |
+| CAP-16 | Verify decision by decision ID | D38 | `D–D–` | `D–D–` | `decision verify` c:746 · `GET /decisions/{id}/verify` h:384 |
+| CAP-17 | Verify owner decision audit by audit ID | D38 | `DDD–` | `DDD–` | `decision verify --audit` c:725 · `decision_verify` m:130 · `GET /decisions/audit/{auditId}` h:374 (socket only) |
+| CAP-18 | Create decision | D34 | `D–D–` | `D–D–` | `decision create or decision-self stdin` c:665, c:681 · `POST /decisions` h:363 / `POST /decisions/self/create` h:365 |
+| CAP-19 | Resolve or retract a lane's own decision | D35 | `D–D–` | `D–D–` | `decision resolve or decision-self stdin` c:672, c:681 · `POST /decisions/{id}/self-resolve` h:369 |
+| CAP-20 | Record approval or rejection on privileged socket | D36 | `D–D–` | `D–D–` | `decision answer` c:716 · `POST /decisions/{id}/answer or /decide` h:390 |
+| CAP-21 | Supersede decision | D37 | `D–D–` | `D–D–` | `decision supersede` c:721 · `POST /decisions/{id}/supersede` h:396 |
+| CAP-22 | List checkpoints | D27 | `D–DD` | `D–DP` | `checkpoint list` c:701 · `GET /checkpoints` h:340 · `Lane activity feed` u:6490 |
+| CAP-23 | Add checkpoint | D28 | `D–D–` | `D–D–` | `checkpoint add` c:484 · `POST /checkpoints/self` h:336 |
+| CAP-24 | List announcements | D29 | `D–DD` | `D–DP` | `announcement list` c:497, c:705 · `GET /announcements` h:350 · `Announcement feed` u:6106, u:6439 |
+| CAP-25 | Publish announcement | D30 | `D–D–` | `D–D–` | `announcement create` c:489 · `POST /announcements/self` h:346 |
+| CAP-26 | Mark announcement read per lane | D31 | `D–D–` | `D–D–` | `announcement read` c:495 · `POST /announcements/{id}/self-read` h:356 |
+| CAP-27 | List policy rules | D48 | `D–D–` | `D–D–` | `policy list` c:835 · `GET /policy/rules` h:475 |
+| CAP-28 | Read policy events | D49 | `––DD` | `PADP` | `GET /policy/events` h:476 / `health summary` h:317 · `Open alerts from health` u:5195 |
+| CAP-29 | List reminders | D50 | `D–DD` | `D–DD` | `reminder list` c:840 · `GET /reminders` h:478 · `Reminders inbox` u:4990, u:5091 |
+| CAP-30 | Sync reminders | D51 | `D–D–` | `D–D–` | `reminder sync` c:837 · `POST /reminders/sync` h:477 |
+| CAP-31 | List friction | D52 | `D–DD` | `D–DP` | `friction list` c:847 · `GET /friction` h:480 · `Open friction` u:3505, u:4695 |
+| CAP-32 | Record friction | D53 | `D–D–` | `D–D–` | `friction log (dispatches friction add)` c:842 · `POST /friction` h:481 |
+| CAP-33 | Update friction | D54 | `D–D–` | `D–D–` | `friction update` c:849 · `PATCH /friction/{id}` h:484 |
+| CAP-34 | List budgets | D55 | `D–DD` | `D–DP` | `budget list` c:803 · `GET /budgets` h:488 · `Budget readout from health` u:4698 |
+| CAP-35 | Set budget | D56 | `D–D–` | `D–D–` | `budget set` c:792 · `PUT /budgets` h:489 |
+| CAP-36 | Read spend summary | D21 | `D–DD` | `DADP` | `spend summary` c:805 · `GET /spend/summary` h:261 · `Spend by period` u:3710 |
+| CAP-37 | Read pricing pilot report | D23 | `D–D–` | `D–D–` | `spend pricing-pilot` c:817 · `GET /spend/pricing-pilot` h:257 |
+| CAP-38 | Read Semon analytics | D12 | `––DD` | `––DD` | `GET /semon/analytics` h:199 · `Semon analytics` u:6145, u:6156 |
+| CAP-39 | Read Semon parity evidence | D13 | `D–D–` | `D–D–` | `semon parity` c:819 · `GET /semon/parity` h:200 |
+| CAP-40 | Read native Semon team spend rollups | D21 | `D–––` | `D–––` | `spend query-semon` c:1190 |
+| CAP-41 | Sync Semon analytics | D14 | `D–D–` | `D–D–` | `semon sync` c:1197 · `POST /semon/sync` h:712 |
+| CAP-42 | Read factory analytics | D17 | `––DD` | `P–DP` | `GET /factory and /analytics/summary` h:215 · `Analytics views` u:4666 |
+| CAP-43 | Read owner interaction rollups | D09 | `––DD` | `A–DP` | `GET /owner-interactions` h:195 / `GET /factory` h:215 · `Owner interaction trend` u:2473, u:3143 |
+| CAP-44 | Read Worker pilot attempts | D15 | `––DD` | `––DA` | `GET /pilot-attempts` h:205 / `GET /analytics/summary` h:224 · `Pilot aggregates from factory analytics` u:4268 |
+| CAP-45 | Sync merged PRs from tracked repositories | D08 | `D–––` | `D–––` | `factory sync-merges` c:821 |
+| CAP-46 | Read adoption summary | D18 | `D–DD` | `DADD` | `adoption summary` c:634 · `GET /adoption` h:236 · `Adoption panel` u:6658 |
+| CAP-47 | Read adoption detail | D19 | `––DD` | `––DD` | `GET /adoption/detail` h:240 · `Adoption drill-down` u:6683 |
+| CAP-48 | Collect adoption from configured sources | D20 | `D–––` | `D–S–` | `adoption collect` c:1273 |
+| CAP-49 | Read fleet host status | D04 | `––DD` | `PADP` | `GET /hosts` h:187 / `health summary` h:317 · `Fleet host readout` u:4714, u:7669 |
+| CAP-50 | Read open T3 waits | D05 | `––DD` | `PADP` | `GET /waits` h:188 / `health summary` h:317 · `Wait list from health` u:3390 |
+| CAP-51 | Read linked T3 PRs | D06 | `––DD` | `P–DP` | `GET /prs` h:189 · `Operations PR list` u:3505 |
+| CAP-52 | Read GitHub PR checks | D07 | `––DD` | `P–DP` | `GET /github/prs` h:190 / `health summary` h:317 · `Operations PR status` u:3507 |
+| CAP-53 | List agents | D57 | `––DD` | `PADP` | `GET /agents` h:491 / `health summary` h:317 · `Fleet sessions from health` u:5265 |
+| CAP-54 | List runs | D58 | `––DD` | `PADP` | `GET /runs` h:497 / `health summary` h:317 · `Active and stalled runs` u:3655 |
+| CAP-55 | Link run to a Semon session | D59 | `D–D–` | `D–D–` | `run link-semon` c:801 · `PUT /runs/{id}/semon-session` h:493 |
+| CAP-56 | List orchestrator hosts and capabilities | D60 | `––DD` | `––DD` | `GET /m4/hosts` h:167 · `Control host list` u:6941 |
+| CAP-57 | List projects on a host | D61 | `XXDD` | `XXDD` | `GET /m4/hosts/{host}/projects` h:156 · `Project selector` u:7012 |
+| CAP-58 | List models on a host | D62 | `XXDD` | `XXDD` | `GET /m4/hosts/{host}/models` h:156 · `Model selector` u:7012 |
+| CAP-59 | List live sessions on a host | D63 | `XXDD` | `XXDD` | `GET /m4/hosts/{host}/sessions` h:156 · `Live session list` u:7020 |
+| CAP-60 | Read operator audit | D64 | `XXDD` | `XXDD` | `GET /m4/audit` h:175 · `Audit feed` u:7272 |
+| CAP-61 | Read connector credential policy | D65 | `XXDD` | `XXDD` | `GET /m4/settings` h:158 · `Settings card` u:7192 |
+| CAP-62 | List pending connector pairings | D66 | `XXDD` | `XXDD` | `GET /m4/connector-pairings` h:159 · `Pairing queue` u:7116 |
+| CAP-63 | Request a confirmation | D67 | `XXDD` | `XXDD` | `POST /m4/confirmations` h:141 · `Confirmation step` u:4891, u:6757 |
+| CAP-64 | Resolve an owner decision (approve, defer, reject or reply) | D68 | `XXDD` | `XXDD` | `POST /m4/decisions/{id}/resolve` h:141 · `Decision quick actions` u:4906, u:4968 |
+| CAP-65 | Retract an owner decision | D69 | `XXD–` | `XXD–` | `POST /m4/decisions/{id}/retract` h:141 |
+| CAP-66 | Start direct host pairing | D75 | `XXDD` | `XXDD` | `POST /m4/hosts/pair/start` h:141 · `Start pairing` u:7080 |
+| CAP-67 | Complete direct host pairing | D76 | `XXDD` | `XXDD` | `POST /m4/hosts/{host}/pair/complete` h:141 · `Complete pairing` u:7196 |
+| CAP-68 | Enable or revoke full host access | D77 | `XXDD` | `XXDD` | `POST /m4/hosts/{host}/full-access` h:141 · `Full-access toggle` u:7259 |
+| CAP-69 | Unlink host | D78 | `XXDD` | `XXDD` | `POST /m4/hosts/{host}/unlink` h:141 · `Unlink host` u:7261 |
+| CAP-70 | Update connector credential expiry cap | D79 | `XXDD` | `XXDD` | `POST /m4/settings` h:141 · `Save expiry cap` u:7175 |
+| CAP-71 | Approve connector pairing | D80 | `XXDD` | `XXDD` | `POST /m4/connector-pairings/approve` h:141 · `Approve pairing` u:7133 |
+| CAP-72 | Deny connector pairing | D81 | `XXDD` | `XXDD` | `POST /m4/connector-pairings/deny` h:141 · `Deny pairing` u:7133 |
+| CAP-73 | Start session | D70 | `XXDD` | `XXDD` | `POST /m4/sessions/start` h:141 · `Start thread` u:6889 |
+| CAP-74 | Send to session | D71 | `XXDD` | `XXDD` | `POST /m4/sessions/send` h:141 · `Send message` u:6862 |
+| CAP-75 | Interrupt session | D72 | `XXDD` | `XXDD` | `POST /m4/sessions/interrupt` h:141 · `Interrupt` u:6858, u:6873 |
+| CAP-76 | Stop session | D73 | `XXDD` | `XXDD` | `POST /m4/sessions/stop` h:141 · `Stop` u:6858, u:6873 |
+| CAP-77 | Settle session | D74 | `XXDD` | `XXDD` | `POST /m4/sessions/lifecycle action=settle` h:141 · `Settle` u:6858, u:6873 |
+| CAP-78 | Unsettle session | D74 | `XXDD` | `XXDD` | `POST /m4/sessions/lifecycle action=unsettle` h:141 · `Unsettle` u:6858, u:6873 |
+| CAP-79 | Archive session | D74 | `XXDD` | `XXDD` | `POST /m4/sessions/lifecycle action=archive` h:141 · `Archive` u:6859, u:6873 |
+| CAP-80 | Unarchive session | D74 | `XXD–` | `XXD–` | `POST /m4/sessions/lifecycle action=unarchive` h:141 |
 
 ## Evidence references
 

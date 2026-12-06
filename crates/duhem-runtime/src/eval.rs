@@ -27,12 +27,18 @@ pub enum EvalResult {
 pub enum InconclusiveCause {
     /// `$steps.X.outputs.Y` references a step output that was never
     /// produced (timed out, didn't run, extractor returned no value).
-    MissingObservation { step: String, output: String },
+    MissingObservation {
+        step: String,
+        output: String,
+    },
     /// `$setup.X.outputs.Y` references a setup step output that was
     /// never produced. Distinct from `MissingObservation` so evidence
     /// `detail` can tell an author "the setup step didn't seed it"
     /// from "the check step didn't capture it" (#20).
-    MissingSetupObservation { step: String, output: String },
+    MissingSetupObservation {
+        step: String,
+        output: String,
+    },
     /// `$inputs.X` not present at run time. Defense-in-depth — the
     /// schema validator should catch this at authoring time.
     MissingInput(String),
@@ -44,7 +50,10 @@ pub enum InconclusiveCause {
     /// `$runtime.fn(...)` for a `fn` outside the closed v1 helper set.
     UnknownRuntimeHelper(String),
     /// Comparison applied to non-comparable shapes, e.g. `"a" < 5`.
-    TypeMismatch { lhs: ValueShape, rhs: ValueShape },
+    TypeMismatch {
+        lhs: ValueShape,
+        rhs: ValueShape,
+    },
     /// A `$runtime.matches(value, pattern)` pattern that did not
     /// compile as a regex. The operands are well-typed; the regex
     /// source itself is malformed. Carries the regex-engine error
@@ -62,12 +71,16 @@ pub enum InconclusiveCause {
     /// `Str`/`Null`) — e.g. `$steps.x.outputs.status.foo` where `status`
     /// is an integer. The path is well-formed but the data shape can't
     /// be navigated. Carries the value shape and the offending segment.
-    NotNavigable { shape: ValueShape, segment: String },
+    NotNavigable {
+        shape: ValueShape,
+        segment: String,
+    },
     /// A `$runtime.format(...)` call was malformed — the number of `{}`
     /// placeholders didn't match the number of substitution arguments.
     /// Carries a human-readable detail. (Non-scalar / `null` arguments
     /// surface as `TypeMismatch` instead, like the comparison ops.)
     BadFormat(String),
+    InvalidWithinOperand(&'static str),
 }
 
 /// Runtime-side value. Distinct from `duhem_schema::Literal` because
@@ -120,10 +133,14 @@ impl Value {
 }
 
 pub(crate) mod operands;
+mod within;
 
 pub trait EvalContext {
     /// Optional observation of values already evaluated; never a judge input.
     fn record_operand(&self, _expr: &Expr, _value: &Value) {}
+
+    /// Observe an evaluated helper argument, including literals.
+    fn record_within_operand(&self, _path: &Path, _args: &[Expr], _name: &str, _value: &Value) {}
 
     /// Observe comparison values without evaluating either operand again.
     fn record_comparison(&self, _op: BinOp, _lhs: &Value, _rhs: &Value) {}
@@ -436,6 +453,7 @@ fn eval_call(path: &Path, args: &[Expr], ctx: &dyn EvalContext) -> EvalRes {
             ) => Ok(Value::Bool(false)),
             Err(c) => Err(c),
         },
+        RuntimeHelper::Within => within::evaluate(path, args, ctx),
         // `matches(value, pattern)`: regex match against a string.
         // Both args must evaluate to strings; non-string operands
         // surface as Inconclusive(TypeMismatch) the same way the

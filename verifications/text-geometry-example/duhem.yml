@@ -1,0 +1,37 @@
+# The same expectations run against the passing fixture and independent
+# failure controls in crates/duhem-runtime/tests/geometry_smoke.rs.
+verification: Navigation labels fit and align
+inputs:
+  first: { type: string }
+  second: { type: string }
+criteria:
+  - id: UI-FIT
+    description: Primary navigation shows a complete single-line label aligned across pages.
+    checks:
+      - id: UI-FIT.1
+        steps:
+          - uses: ui/navigate
+            with: { url: $inputs.first }
+          - uses: ui/assert-element
+            with: { locator: { testid: nav-ready }, expected: visible }
+          - id: first
+            uses: ui/extract
+            with: { locator: { testid: nav-label }, field: rect }
+          - uses: ui/navigate
+            with: { url: $inputs.second }
+          - uses: ui/assert-element
+            with: { locator: { testid: nav-ready }, expected: visible }
+          - id: second
+            uses: ui/extract
+            with: { locator: { testid: nav-label }, field: rect }
+          - id: label
+            uses: ui/extract
+            with: { locator: { testid: nav-label }, field: text_geometry }
+        assertions:
+          - $steps.first.outputs.count == 1
+          - $steps.second.outputs.count == 1
+          - $steps.label.outputs.count == 1
+          - $steps.label.outputs.value.text == 'Home'
+          - $steps.label.outputs.value.line_count == 1
+          - $steps.label.outputs.value.fully_visible == true
+          - $runtime.within($steps.first.outputs.value.x, $steps.second.outputs.value.x, 1)

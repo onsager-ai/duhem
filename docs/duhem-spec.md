@@ -1582,7 +1582,7 @@ Verification Definitions invoke pre-defined action types via `uses:`. Each actio
 - `ui/press` — press a key or `+` chord (Playwright key names), on a located element or on the focused element
 - `ui/focus` — programmatically focus an element (`element.focus()`, not a user gesture)
 - `ui/assert-element` — judge existence/visibility/focus with `expected:` (`exists`, `not_exists`, `visible`, `hidden`, `focused`, `not_focused`), or directly judge an extracted field with `expect: { field: checked, equals: true }`
-- `ui/extract` — non-judging extraction of an attribute, live DOM property, rendered `innerText`, bounding rect, or computed style; exposes `value`, `found`, `count`, and (with `all: true`) DOM-ordered `values`
+- `ui/extract` — non-judging extraction of an attribute, live DOM property, rendered `innerText`, bounding rect, text geometry, or computed style; exposes `value`, `found`, `count`, and (with `all: true`) DOM-ordered `values`
 - `ui/assert-url` — observe URL state
 - `ui/capture-session` — capture cookies/local storage as a secret state value for later checks
 - `ui/emulate` — set the check's own viewport (`viewport: { width, height }`, positive integer CSS px, same rule as `defaults.viewport`) and/or `color_scheme: light | dark | no-preference`; at least one is required. It applies `page.setViewportSize` / `page.emulateMedia` to the check's page for later steps. Outputs `viewport` (`{ width, height }`) and `color_scheme` are read back from the page (`innerWidth/innerHeight`, `prefers-color-scheme` media queries), not echoed from `with:`, so Chromium reports `no-preference` as `light`. Every check and retry attempt opens a fresh context with the run viewport and host-default color scheme, so emulation never leaks into siblings or retries. Headed runs have no fixed viewport; rely on the read-back output there.
@@ -1598,18 +1598,20 @@ whitespace rules apply. `field:` is a closed lookup, never a heuristic:
 | `checked`, `value`, `disabled` | DOM property |
 | `text` | `innerText` |
 | `rect` | bounding rect object (see below) |
+| `text_geometry` | rendered text geometry object (see below) |
 | `href`, `class`, `id`, `title`, `alt` | HTML attribute |
 | `aria-*`, `data-*` | HTML attribute |
 
 Any other `field:` is invalid and must use explicit `attribute:` or `property:`
 intent. Single mode defaults to zero matches producing `found: false`, `value: null`,
-`count: 0`; one match produces its scalar; multiple matches are an ambiguity error.
-With `all: true`, `values` contains every scalar in DOM order and an empty match is
+`count: 0`; one match produces its value; multiple matches are an ambiguity error.
+With `all: true`, `values` contains every value in DOM order and an empty match is
 `values: []`, `count: 0`. Property booleans remain booleans. The action emits no
 `satisfied`, so extraction errors are inconclusive. `secret_outputs: [value]` masks a
-sensitive observation. `ui/assert-element` accepts this same source vocabulary inside
-`expect:` with `equals:` for direct implicit judgment; extraction remains the path for
-later reuse and check-level assertions.
+sensitive scalar observation. For a sensitive geometry label, use
+`secret_outputs: [value.text]`. `ui/assert-element` accepts the other sources inside
+`expect:` with `equals:` for direct implicit judgment. `text_geometry` is available
+through `ui/extract` for check-level assertions.
 
 `ui/observe-console` requires `window: { from_step, edge, duration }` with
 the same inclusive session-clock window and anchor rules as `api/observe`.
@@ -1617,6 +1619,45 @@ It returns separate ordered `page_errors` and `console` records, counts for
 each and `console_error_count`. Console levels are facts, not verdicts.
 Assert `complete == true` before treating zero counts as absence; overflow
 sets `truncated` and makes `complete` false. Registered secrets are masked.
+
+**Rendered text geometry (#747).** `field: text_geometry` returns
+`{text, fragments, line_count, fully_visible}`. `text` is the same `innerText`
+used by `field: text`. `fragments` are the uncut
+`{x, y, width, height}` rects of non-whitespace DOM text ranges, in DOM order
+and in CSS px relative to the target's own document viewport. A range may
+produce multiple rects. `line_count` groups overlapping vertical text bands,
+including across mixed inline descendants, and uses an explicit line-height
+to trim bands that extend beyond it. Layouts with overlapping line bands or
+disjoint text bands on the same line cannot always be distinguished.
+
+`fully_visible` requires a nonempty observation. It checks text ranges against
+the target document viewport and rectangular ancestor clipping, including
+overflow and ellipsis. Fixed and absolute text follows its containing block
+when applying ancestor overflow clips. Overflow above a containing block
+established by CSS containment or effects such as `will-change: transform`
+can differ across browsers. The measurement reports unsupported when this
+overflow could clip the text. Line-clamp detection uses the clipped box
+height. An explicit height that leaves room for text beyond the clamp can
+make hidden text appear visible to this measurement. Empty content and text
+suppressed by visibility, display or zero opacity cannot establish visibility.
+The measurement covers horizontal rectangular HTML layout. When geometry
+falls outside that contract (for example, rotated text or rounded clipping),
+the value includes an `unsupported` reason and `fully_visible: false`.
+Targets inside a shadow tree are unsupported. The measurement walks
+light-DOM text and cannot discover the contents of a closed shadow root
+from its host. The observation does not measure overlapping elements,
+contrast, glyph shapes, generated text or the accessibility tree. A framed
+result describes the frame's viewport, independent of where the frame is
+placed in its parent.
+
+For route alignment, use independently obtained route pairs in a bounded,
+depth-one `for_each:`. Navigate and assert readiness for both pages in the
+same check iteration. Compare like-for-like coordinates at the same viewport
+width, theme, locale and variant. Cover every relevant pair or use equivalent
+per-slot extrema. A single reference route can hide an out-of-tolerance
+difference between two other routes. The application provides inventory,
+case bindings and an independent check for omissions. See the
+[worked text-geometry VD](../verifications/text-geometry-example/duhem.yml).
 
 **Geometry and computed style (#580).** `field: rect` returns
 `{ x, y, width, height, top, right, bottom, left, scroll_x, scroll_y }` in CSS px.
@@ -1792,6 +1833,14 @@ Borrowed from Arazzo. References available in expressions:
   non-array first argument or a non-string `field` is a type mismatch
   (`fail`); an element that is not an object, or an object
   missing `field`, is simply not a match (`false`), never an error.
+- `$runtime.within(actual, expected, tolerance)` — checks whether the
+  absolute difference is at most the tolerance, including the boundary
+  (`$runtime.within($steps.a.outputs.value.x, $steps.b.outputs.value.x, 1)`).
+  All operands must be finite numbers, and the tolerance must be nonnegative.
+  Integer and float inputs follow numeric promotion. Invalid values and
+  missing references cannot pass the comparison. Assertion evidence records
+  each evaluated argument as `.actual`, `.expected` or `.tolerance` on the
+  call's operand key, using the usual evidence redaction.
 - `$runtime.matches(value, pattern)` — `true` when `pattern` finds a match **anywhere in** `value`. It is a search, not a full match, so anchor with `^` / `$` where you mean equality (`$runtime.matches($steps.api.outputs.body_text, "^ok$")`); an unanchored pattern standing in for an equality is the classic undiscriminating assertion. Both operands must be strings — anything else is a type mismatch (`fail`), as with the comparison operators — and a `pattern` that fails to compile is `inconclusive` carrying the regex engine's message in evidence `detail`, never a silent `false`.
 - `$runtime.lower(s)` / `$runtime.upper(s)` / `$runtime.trim(s)` — case
   and whitespace normalization for robust string comparisons.
@@ -1802,7 +1851,7 @@ Borrowed from Arazzo. References available in expressions:
 
 The `$runtime` helper catalog is **closed** at v1: the authored helpers
 are exactly `uuid`, `now`, `format`, `concat`, `len`, `contains`, `matches`,
-`any`, `lower`, `upper`, `trim`, `replace`, and `default`. The evaluator
+`any`, `within`, `lower`, `upper`, `trim`, `replace`, and `default`. The evaluator
 additionally recognizes `exists` and `type_check` as internal desugaring
 shims behind the §10.6 assertion forms (`exists:`, `type_check:`); these are
 not part of the authored `$runtime.<fn>(…)` surface.

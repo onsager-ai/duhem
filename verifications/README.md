@@ -44,6 +44,10 @@ the API smoke suite (#603).
 The [request window example](observe-window-example/duhem.yml) asserts a
 complete browser request collection against a local fixture (#603).
 
+The [bottom-bar example](safe-area-example/README.md) runs in a WebKit mobile
+context and checks native CSS safe-area readback and scoped synthetic insets
+against a local fixture (#748).
+
 ## Feature examples — the learning ladder
 
 Read top to bottom: each leans on the mental model the previous one

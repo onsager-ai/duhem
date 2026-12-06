@@ -1457,16 +1457,26 @@ profiles:                       # named configuration profiles
     db_password: prod-secret
 ```
 
-Browser viewport semantics deliberately differ by execution mode. Headless
-runs use `defaults.viewport`, overridden for one invocation by `duhem run
---viewport WIDTHxHEIGHT`, and fall back to the declared 1280×720 compatibility
-default. This keeps CI screenshots reproducible. Headed runs ignore the fixed
+Headless runs choose the first defined viewport from `duhem run
+--viewport WIDTHxHEIGHT`, `defaults.viewport`, the selected Playwright device
+descriptor, and the 1280×720 compatibility default. Headed Chromium runs ignore the fixed
 dimensions, start maximized, and use Playwright's `viewport: null` so page
 layout follows and reflows with the real window. Their screenshots therefore
 depend on the operator's monitor, which is appropriate for interactive
 debugging but not reproducible evidence. Every browser-backed run records the
 effective fixed dimensions or the headed window-tracking mode in its
-`run_started` evidence header; page-free and legacy runs omit it.
+`run_started` evidence header. Its `browser` object records the launched engine
+and version, descriptor name, and initial viewport, DPR, mobile and touch settings.
+Page-free and legacy runs omit browser metadata.
+
+`duhem run --browser-engine chromium|webkit` defaults to Chromium. Use
+`--browser-device "iPhone 13"` with `--browser-engine webkit` for a fresh mobile
+context using the bundled Playwright device catalog. A descriptor must match the
+chosen engine and supplies its user agent, device scale, touch and mobile settings
+to each new context. WebKit and device descriptors require headless mode. Provision
+WebKit with `duhem browser install --engine webkit` and add `--with-deps` for system
+libraries. WebKit requires the pinned Playwright browser build. The Chromium
+executable, channel, launch args and discovery settings apply only to Chromium.
 
 Leaves consume suite inputs by declaring `inputs: { base_url: { inherit: true }, db_password: { inherit: true, secret: true } }`. Values resolve from `--inputs` → selected `profiles:` entry → the manifest declaration's process `env:` → its `default:`, and the manifest declaration's `type` is enforced. `inherit: true` rejects a leaf-local `type:` or `default:`. A manifest input not inherited by any leaf produces an authoring warning, not an error. `secret: true` still cannot be combined with `default:`.
 
@@ -1586,6 +1596,26 @@ Verification Definitions invoke pre-defined action types via `uses:`. Each actio
 - `ui/assert-url` — observe URL state
 - `ui/capture-session` — capture cookies/local storage as a secret state value for later checks
 - `ui/emulate` — set the check's own viewport (`viewport: { width, height }`, positive integer CSS px, same rule as `defaults.viewport`) and/or `color_scheme: light | dark | no-preference`; at least one is required. It applies `page.setViewportSize` / `page.emulateMedia` to the check's page for later steps. Outputs `viewport` (`{ width, height }`) and `color_scheme` are read back from the page (`innerWidth/innerHeight`, `prefers-color-scheme` media queries), not echoed from `with:`, so Chromium reports `no-preference` as `light`. Every check and retry attempt opens a fresh context with the run viewport and host-default color scheme, so emulation never leaks into siblings or retries. Headed runs have no fixed viewport; rely on the read-back output there.
+- `ui/measure-safe-area` — observe the current top-level page. `native` contains
+  `supported` and the four CSS-pixel insets `top`, `right`, `bottom` and `left`.
+  Unsupported values are null. A supported inset may be zero. The action also
+  returns `browser` context settings plus the page-reported `coarse_pointer`,
+  `max_touch_points` and media color scheme, `layout_viewport` dimensions
+  and scroll offsets, and `visual_viewport` dimensions, offsets and scale when
+  available. Name up to 16 `samples` with `{ locator, field }`. Each locator must
+  identify one top-level element. The `field` selects `rect`, `padding_bottom` or
+  `text_geometry`. Each sample has a `value` and `bottom_clearance` in CSS pixels.
+  For text this is the smallest measured fragment clearance, with all fragment
+  gaps in `fragment_bottom_clearances`.
+  To sample an app's CSS hook, pass `override: { scope, property, px }`. Scope
+  identifies one top-level element and `property` names an existing, unescaped
+  custom property. `px` accepts finite numbers from 0 to 256. The action reads
+  native insets first, applies the override for sampling, and restores the prior
+  inline value and priority. Failed restoration retires the context and makes the
+  observation unusable. `override` records `requested_px`, the computed value
+  `computed` and its numeric `computed_px` if it resolves to a pixel value.
+  Synthetic values measure app layout under a controlled inset. Installed Safari
+  and OS gestures require separate device evidence.
 - `ui/wait` — wait for a fixed `duration` (`TimeoutSpec`, e.g. `500ms` or `2s`) without requiring a browser page. Prefer `ui/assert-element` with `timeout:`; fixed waits are a debugging and transitional-authoring escape hatch with a 60-second default ceiling that root-manifest `defaults.max_wait` may raise or lower.
 
 `ui/extract` selects exactly one source from `field:`, `attribute:`, `property:`,

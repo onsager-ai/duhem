@@ -66,6 +66,8 @@ pub struct RunArgs {
     pub capture: duhem_runtime::CapturePolicy,
     pub capture_video: bool,
     pub viewport: Option<duhem_schema::Viewport>,
+    pub browser_engine: duhem_actions::browser::BrowserEngine,
+    pub browser_device: Option<String>,
 }
 
 pub async fn run_command(args: RunArgs) -> ExitCode {
@@ -88,6 +90,8 @@ pub async fn run_command(args: RunArgs) -> ExitCode {
         capture,
         capture_video,
         viewport: viewport_override,
+        browser_engine,
+        browser_device,
     } = args;
 
     let detection = match crate::shard::detect(shard.as_deref(), pinned_run_id.as_deref(), |key| {
@@ -734,7 +738,15 @@ pub async fn run_command(args: RunArgs) -> ExitCode {
         // (#49) and `RunBrowser` is non-`Clone`, so a fresh launch per
         // leaf is the cleanest model.
         let browser = if needs_browser {
-            match RunBrowser::launch_with_viewport(headed, slow_mo_ms, viewport).await {
+            match RunBrowser::launch_configured(
+                browser_engine,
+                browser_device.as_deref(),
+                headed,
+                slow_mo_ms,
+                viewport,
+            )
+            .await
+            {
                 Ok(b) => Some(b.with_video(record_video)),
                 Err(e) => {
                     eprintln!("browser: {e}");
@@ -781,16 +793,10 @@ pub async fn run_command(args: RunArgs) -> ExitCode {
         if let Some(d) = manifest_defaults.as_ref() {
             engine = engine.with_defaults(d);
         }
-        if needs_browser {
-            let recorded_viewport = if headed {
-                serde_json::Value::Null
-            } else {
-                serde_json::json!({ "width": viewport.width, "height": viewport.height })
-            };
-            engine = engine.with_viewport(recorded_viewport);
-        }
         if let Some(b) = browser {
-            engine = engine.with_browser(b);
+            engine = engine
+                .with_viewport(b.settings()["viewport"].clone())
+                .with_browser(b);
         }
         engine = engine.with_store(store.clone());
         // Run-id pinning: an operator `--run-id` wins; otherwise, when
@@ -1126,9 +1132,8 @@ pub(crate) fn parse_truthy(value: &str) -> bool {
 pub(crate) fn resolve_viewport(
     cli: Option<duhem_schema::Viewport>,
     defaults: Option<&duhem_schema::ManifestDefaults>,
-) -> duhem_schema::Viewport {
+) -> Option<duhem_schema::Viewport> {
     cli.or_else(|| defaults.and_then(|d| d.viewport))
-        .unwrap_or_default()
 }
 
 /// Derive the canonical "verification name" of a leaf for evidence

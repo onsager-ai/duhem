@@ -296,6 +296,23 @@ Set the check's viewport (CSS px) and/or prefers-color-scheme; outputs are the s
   with: { viewport: { width: 390, height: 844 }, color_scheme: dark }
 ```
 
+### `ui/measure-safe-area`
+
+Read native CSS safe-area insets and layout, optionally sampling with one scoped CSS custom-property override.
+
+| `with:` field | required | values |
+|---|:---:|---|
+| `samples` | no | — |
+| `override` | no | — |
+
+**outputs:** `native`, `browser`, `layout_viewport`, `visual_viewport`, `samples`, `override`
+
+```yaml
+- id: area
+  uses: ui/measure-safe-area
+  with: { samples: { bar: { locator: { testid: bar }, field: rect } } }
+```
+
 ## `api/*`
 
 ### `api/call`

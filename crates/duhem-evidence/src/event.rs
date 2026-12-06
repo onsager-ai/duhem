@@ -251,6 +251,9 @@ pub enum EventPayload {
         /// explicit JSON `null`. Absent only on older/page-free records.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         viewport: Option<serde_json::Value>,
+        /// Launch identity and initial context settings. Page-free and older runs omit it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        browser: Option<serde_json::Value>,
         /// Effective manifest policy used when aggregating criteria. Legacy
         /// traces omit it and replay with the default blocking policy.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -614,6 +617,7 @@ mod tests {
                 origin: None,
                 definition: None,
                 viewport: None,
+                browser: None,
                 inconclusive_policy: None,
             },
         };

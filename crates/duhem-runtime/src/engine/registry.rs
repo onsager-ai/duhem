@@ -28,8 +28,8 @@ use async_trait::async_trait;
 use duhem_actions::Page;
 use duhem_actions::{
     Action, ActionCtx, ActionError, ActionResult, AssertElement, AssertUrl, Back, Call,
-    CaptureSession, Click, DbObserve, Emulate, Extract, Focus, Forward, Invoke, Navigate, Observe,
-    ObserveConsole, Poll, Press, Query, Score, Seed, Select, Stream, Type, Wait,
+    CaptureSession, Click, DbObserve, Emulate, Extract, Focus, Forward, Invoke, MeasureSafeArea,
+    Navigate, Observe, ObserveConsole, Poll, Press, Query, Score, Seed, Select, Stream, Type, Wait,
 };
 use serde::Deserialize;
 use serde::de::Error as _;
@@ -331,6 +331,7 @@ pub(crate) fn default_registry() -> ActionRegistry {
     insert(&mut m, ConcreteAction::new(Box::new(CaptureSession)));
     insert(&mut m, ConcreteAction::new(Box::new(Wait)));
     insert(&mut m, ConcreteAction::new(Box::new(Emulate)));
+    insert(&mut m, ConcreteAction::new(Box::new(MeasureSafeArea)));
     insert(&mut m, ConcreteAction::new(Box::new(Call)));
     insert(&mut m, ConcreteAction::new(Box::new(Observe)));
     insert(&mut m, ConcreteAction::new(Box::new(Poll)));
@@ -393,6 +394,7 @@ mod tests {
                 "ui/extract",
                 "ui/focus",
                 "ui/forward",
+                "ui/measure-safe-area",
                 "ui/navigate",
                 "ui/observe-console",
                 "ui/press",

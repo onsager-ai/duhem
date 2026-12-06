@@ -25,7 +25,7 @@ use std::io::Write;
 
 use tokio::process::Command;
 
-use crate::browser::sidecar_dir;
+use crate::browser::{BrowserEngine, sidecar_dir};
 
 /// Playwright env that forces a specific host-platform build. When a
 /// pinned Playwright is older than the host distro, `playwright install`
@@ -55,7 +55,7 @@ pub(crate) fn is_missing_browser_error(s: &str) -> bool {
         || l.contains("looks like playwright")
         || l.contains("cannot find package 'playwright'")
         || l.contains("err_module_not_found")
-        || l.contains("dependencies or the chromium browser are likely not installed")
+        || l.contains("sidecar exited before responding")
 }
 
 /// The `DUHEM_NO_BROWSER_INSTALL` truthiness rule: `1` / `true`
@@ -295,8 +295,8 @@ pub trait InstallProgress {
     fn npm_start(&self) {}
     /// `npm ci` failed; retrying with `npm install`.
     fn npm_retry(&self) {}
-    /// About to run `npx playwright install [--with-deps] chromium`.
-    fn chromium_start(&self, _with_deps: bool) {}
+    /// About to run Playwright's installer for the selected engine.
+    fn browser_start(&self, _engine: BrowserEngine, _with_deps: bool) {}
     /// The Chromium install was refused for this distro; retrying with
     /// [`HOST_PLATFORM_OVERRIDE_ENV`] forcing the nearest supported LTS.
     fn distro_retry(&self) {}
@@ -320,6 +320,7 @@ impl InstallProgress for ProvisionProgress {
 /// else (the retry condition, the lock) is shared mechanics in
 /// [`install_browser`] and not a policy choice.
 pub struct InstallPolicy<'a> {
+    pub engine: BrowserEngine,
     /// Passed through to `npx playwright install`. Auto-provision always
     /// passes `false` — system libraries + sudo stay an explicit
     /// `browser install` choice; only the CLI ever sets this `true`.
@@ -354,12 +355,12 @@ fn need_npm_step(skip_when_usable: bool, deps_usable: bool) -> bool {
 /// The `npx playwright install [--with-deps] chromium` argv. Pure so the
 /// `--with-deps` policy (auto-provision never; the explicit command iff
 /// requested) is unit-testable without spawning anything.
-fn chromium_install_args(with_deps: bool) -> Vec<&'static str> {
+fn browser_install_args(engine: BrowserEngine, with_deps: bool) -> Vec<&'static str> {
     let mut args = vec!["--yes", "playwright", "install"];
     if with_deps {
         args.push("--with-deps");
     }
-    args.push("chromium");
+    args.push(engine.as_str());
     args
 }
 
@@ -397,14 +398,16 @@ pub async fn install_browser(
     // 2. Chromium binary. Retry once forcing the nearest supported-LTS
     //    build when Playwright refuses this distro (#295) — and only
     //    then; any other failure (network, disk, …) is returned as-is.
-    let args = chromium_install_args(policy.with_deps);
+    let args = browser_install_args(policy.engine, policy.with_deps);
 
-    policy.progress.chromium_start(policy.with_deps);
+    policy
+        .progress
+        .browser_start(policy.engine, policy.with_deps);
     let out = run_capture("npx", &args, dir, &[], policy.stream_output).await?;
     if out.ok {
         return Ok(());
     }
-    if is_unsupported_distro_error(&out.text) {
+    if policy.engine == BrowserEngine::Chromium && is_unsupported_distro_error(&out.text) {
         policy.progress.distro_retry();
         let retry = run_capture(
             "npx",
@@ -431,7 +434,7 @@ pub async fn install_browser(
 /// system libraries + sudo stay an explicit `browser install` choice.
 /// Returns `Ok` on success; `Err(reason)` on any failure, so the caller
 /// falls back to the actionable launch error.
-pub(crate) async fn provision_browser() -> Result<(), String> {
+pub(crate) async fn provision_browser(engine: BrowserEngine) -> Result<(), String> {
     let dir = sidecar_dir();
     if !dir.join("index.mjs").exists() {
         return Err(format!(
@@ -440,12 +443,14 @@ pub(crate) async fn provision_browser() -> Result<(), String> {
         ));
     }
     eprintln!(
-        "[duhem] Chromium not found — installing it once into {} (~110 MiB). Set DUHEM_NO_BROWSER_INSTALL=1 to skip and manage the browser yourself.",
+        "[duhem] {} unavailable. Attempting provisioning via {}. Set DUHEM_NO_BROWSER_INSTALL=1 to manage the browser yourself.",
+        engine.as_str(),
         dir.display()
     );
     install_browser(
         &dir,
         &InstallPolicy {
+            engine,
             with_deps: false,
             skip_npm_when_usable: true,
             stream_output: false,
@@ -460,7 +465,7 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::{
-        INSTALL_LOCK, ProvisionLock, chromium_install_args, is_missing_browser_error,
+        BrowserEngine, INSTALL_LOCK, ProvisionLock, browser_install_args, is_missing_browser_error,
         is_unsupported_distro_error, need_npm_step, no_install_truthy, recorded_lock_is_stale,
         run_capture, sidecar_deps_usable,
     };
@@ -484,7 +489,7 @@ mod tests {
         for raw in [
             "browserType.launch: Executable doesn't exist at /…/chrome-headless-shell",
             "… — and no existing Chromium was found to fall back to. Install one …",
-            "the Playwright sidecar exited before responding — its dependencies or the Chromium browser are likely not installed.",
+            "the Playwright sidecar exited before responding — its dependencies or the requested browser are likely not installed.",
             "Cannot find package 'playwright' imported from …",
         ] {
             assert!(is_missing_browser_error(raw), "should match: {raw}");
@@ -538,13 +543,13 @@ mod tests {
         // Auto-provision's fixed choice (`InstallPolicy { with_deps: false,
         // .. }` in `provision_browser`): binary-only, never `--with-deps`.
         assert_eq!(
-            chromium_install_args(false),
+            browser_install_args(BrowserEngine::Chromium, false),
             vec!["--yes", "playwright", "install", "chromium"]
         );
         // The explicit `duhem browser install --with-deps` choice.
         assert_eq!(
-            chromium_install_args(true),
-            vec!["--yes", "playwright", "install", "--with-deps", "chromium"]
+            browser_install_args(BrowserEngine::Webkit, true),
+            vec!["--yes", "playwright", "install", "--with-deps", "webkit"]
         );
     }
 

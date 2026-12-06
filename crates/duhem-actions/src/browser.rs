@@ -35,7 +35,10 @@ mod requests;
 
 pub use requests::{RequestRecord, RequestRecords};
 mod emulate;
+mod engine;
 mod keyboard;
+
+pub use engine::BrowserEngine;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -277,7 +280,7 @@ impl Conn {
                 // handshake and mid-run requests.
                 None => {
                     return Err(PwError(
-                        "the Playwright sidecar exited before responding — its dependencies or the Chromium browser are likely not installed. Run `duhem browser install` once and retry."
+                        "the Playwright sidecar exited before responding — its dependencies or the requested browser are likely not installed."
                             .into(),
                     ));
                 }
@@ -404,7 +407,8 @@ pub(crate) fn humanize_launch_error(raw: &str) -> String {
         format!(
             "chromium binary not installed, and no existing browser was found to fall back to. Run `duhem browser install` once (it installs Chromium), or set `DUHEM_BROWSER_EXECUTABLE=/path/to/chrome` to use a browser already on this machine, and retry. (driver said: {raw})"
         )
-    } else if lower.contains("cannot find package 'playwright'")
+    } else if lower.contains("sidecar exited before responding")
+        || lower.contains("cannot find package 'playwright'")
         || lower.contains("err_module_not_found")
     {
         format!(
@@ -417,8 +421,15 @@ pub(crate) fn humanize_launch_error(raw: &str) -> String {
 
 /// Humanize a Playwright [`ActionError`], passing other variants through
 /// unchanged — used on the post-auto-provision retry (#295).
-fn humanize_action_error(e: ActionError) -> ActionError {
+fn humanize_action_error(e: ActionError, engine: BrowserEngine) -> ActionError {
     match e {
+        ActionError::Playwright(raw) if engine == BrowserEngine::Webkit => {
+            ActionError::Playwright(if is_missing_browser_error(&raw) {
+                format!("WebKit: {raw}. Run `duhem browser install --engine webkit --with-deps`.")
+            } else {
+                raw
+            })
+        }
         ActionError::Playwright(raw) => ActionError::Playwright(humanize_launch_error(&raw)),
         other => other,
     }
@@ -434,8 +445,7 @@ pub struct RunBrowser {
     /// run, up front; whether the video is *kept* is the runtime's
     /// capture-policy call after the check.
     record_video: bool,
-    /// `None` means Playwright `viewport: null` (headed/window-tracked).
-    viewport: Option<duhem_schema::Viewport>,
+    settings: Value,
 }
 
 impl RunBrowser {
@@ -468,21 +478,44 @@ impl RunBrowser {
         slow_mo_ms: Option<u64>,
         viewport: duhem_schema::Viewport,
     ) -> Result<Self, ActionError> {
-        match Self::launch_once(headed, slow_mo_ms, viewport).await {
+        Self::launch_configured(
+            BrowserEngine::Chromium,
+            None,
+            headed,
+            slow_mo_ms,
+            Some(viewport),
+        )
+        .await
+    }
+
+    pub async fn launch_configured(
+        engine: BrowserEngine,
+        device: Option<&str>,
+        headed: bool,
+        slow_mo_ms: Option<u64>,
+        viewport: Option<duhem_schema::Viewport>,
+    ) -> Result<Self, ActionError> {
+        if headed && (device.is_some() || engine == BrowserEngine::Webkit) {
+            return Err(ActionError::Playwright(
+                "WebKit and browser devices require headless mode (unset DUHEM_HEADED)".into(),
+            ));
+        }
+        let launch = || Self::launch_once(engine, device, headed, slow_mo_ms, viewport);
+        match launch().await {
             Ok(browser) => Ok(browser),
             Err(ActionError::Playwright(raw)) => {
                 if is_missing_browser_error(&raw) && !auto_install_disabled() {
-                    match provision_browser().await {
-                        Ok(()) => Self::launch_once(headed, slow_mo_ms, viewport)
+                    match provision_browser(engine).await {
+                        Ok(()) => launch()
                             .await
-                            .map_err(humanize_action_error),
+                            .map_err(|error| humanize_action_error(error, engine)),
                         Err(why) => Err(ActionError::Playwright(format!(
                             "{}\n(auto-install was attempted and failed: {why})",
-                            humanize_launch_error(&raw)
+                            humanize_action_error(ActionError::Playwright(raw), engine)
                         ))),
                     }
                 } else {
-                    Err(ActionError::Playwright(humanize_launch_error(&raw)))
+                    Err(humanize_action_error(ActionError::Playwright(raw), engine))
                 }
             }
             Err(other) => Err(other),
@@ -492,9 +525,11 @@ impl RunBrowser {
     /// One spawn+launch attempt. Returns the *raw* launch error so the
     /// caller can humanize it or decide to auto-provision (#295).
     async fn launch_once(
+        engine: BrowserEngine,
+        device: Option<&str>,
         headed: bool,
         slow_mo_ms: Option<u64>,
-        viewport: duhem_schema::Viewport,
+        viewport: Option<duhem_schema::Viewport>,
     ) -> Result<Self, ActionError> {
         let node = node_command();
         check_node_version(&node).await?;
@@ -509,6 +544,7 @@ impl RunBrowser {
         }
 
         let mut child = Command::new(&node)
+            .kill_on_drop(true)
             .arg(&index)
             .current_dir(&dir)
             .stdin(Stdio::piped())
@@ -535,19 +571,30 @@ impl RunBrowser {
             }),
         });
 
-        conn.request(
-            "launch",
-            json!({ "headless": !headed, "slowMo": slow_mo_ms }),
-        )
-        .await
-        .map_err(|e| ActionError::Playwright(e.to_string()))?;
+        let mut options = json!({
+            "headless": !headed, "slowMo": slow_mo_ms, "engine": engine.as_str(), "device": device,
+        });
+        if headed {
+            options["viewport"] = Value::Null;
+        } else if device.is_none() || viewport.is_some() {
+            let viewport = viewport.unwrap_or_default();
+            options["viewport"] = json!({ "width": viewport.width, "height": viewport.height });
+        }
+        let settings = conn
+            .request("launch", options)
+            .await
+            .map_err(|e| ActionError::Playwright(e.to_string()))?;
 
         Ok(Self {
             child,
             conn,
             record_video: false,
-            viewport: (!headed).then_some(viewport),
+            settings,
         })
+    }
+
+    pub fn settings(&self) -> &Value {
+        &self.settings
     }
 
     /// Record video for each check's context (#215). Off by default;
@@ -655,6 +702,12 @@ impl Page {
             request["frameSelectors"] = json!(self.frame_selectors);
         }
         request
+    }
+
+    pub(crate) async fn measure_safe_area(&self, spec: Value) -> Result<Value, PwError> {
+        let mut request = self.p();
+        request["spec"] = spec;
+        self.conn.request("measureSafeArea", request).await
     }
 
     /// View of the same page carrying this action's frame preconditions.

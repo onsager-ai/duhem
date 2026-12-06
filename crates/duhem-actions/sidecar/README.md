@@ -14,7 +14,7 @@ From a source checkout, run them directly:
 
 ```sh
 npm ci                          # install deps from the committed lockfile
-npx playwright install chromium # install the matching Chromium
+npx playwright install chromium webkit # install the matching builds
 ```
 
 `npm ci` installs the exact `playwright` pinned in `package-lock.json`;

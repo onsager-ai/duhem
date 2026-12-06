@@ -30,6 +30,7 @@ The pre-consolidation long-form history for v0.1.0–v0.1.8 is frozen in
 ## Unreleased
 
 - [additive] Observe rendered text geometry and compare numeric values with an inclusive tolerance. (#747)
+- [additive] Run WebKit mobile contexts and measure native or scoped synthetic CSS safe areas. (#748)
 - [breaking] The dashboard runs API returns up to 50 top-level runs by default. Follow its next-page Link header to read older runs, and use limit to request up to 100 roots. (#745)
 
 ## v0.9.7 — 2026-11-26

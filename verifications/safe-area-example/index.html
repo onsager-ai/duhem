@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Safe area fixture</title>
+<style>
+  :root { --app-bottom-inset: env(safe-area-inset-bottom, 0px); }
+  [data-testid="bar"] {
+    position: fixed;
+    inset: auto 0 0;
+    display: flex;
+    padding: 4px 4px calc(4px + var(--app-bottom-inset));
+    background: #eee;
+    color: #222;
+  }
+  @media (prefers-color-scheme: dark) {
+    [data-testid="bar"] { background: #222; color: #eee; }
+  }
+  button {
+    font: 16px/18px sans-serif;
+    display: flex;
+    border: 0;
+    padding: 4px;
+    color: inherit;
+    background: transparent;
+  }
+</style>
+<footer data-testid="bar">
+  <button data-testid="lowest-control"><span data-testid="lowest-label">Home</span></button>
+</footer>

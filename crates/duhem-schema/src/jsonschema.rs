@@ -230,11 +230,13 @@ mod tests {
             "VD should set additionalProperties:false"
         );
 
-        // Root is a oneOf of the two shapes.
-        let one_of = obj
-            .get("oneOf")
-            .and_then(|v| v.as_array())
-            .expect("root oneOf present");
-        assert_eq!(one_of.len(), 2, "oneOf should union VD + manifest");
+        assert_eq!(
+            obj["oneOf"],
+            serde_json::json!([
+                { "$ref": "#/definitions/VerificationDefinition" },
+                { "$ref": "#/definitions/RootManifest" },
+                { "$ref": "#/definitions/CriteriaFragment" }
+            ])
+        );
     }
 }

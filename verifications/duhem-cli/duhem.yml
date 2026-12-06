@@ -901,11 +901,11 @@ criteria:
     checks:
       - id: AC-19.1
         steps:
-          - id: reset
+          - id: store_path
             uses: cli/invoke
             with:
-              command: [sh, -c, "mkdir -p .duhem"]
-              cwd: $inputs.repo_dir
+              # The nested run inherits this store, including preflight's temporary DB.
+              command: 'printf "%s" "${DUHEM_PARENT_DB_PATH:?}"'
           - id: gate
             uses: cli/invoke
             with:
@@ -915,12 +915,15 @@ criteria:
           - id: evidence
             uses: db/query
             with:
-              connection: "$runtime.format('sqlite://{}/.duhem/duhem.db?mode=ro', $inputs.repo_dir)"
+              connection: "$runtime.format('sqlite://{}?mode=ro', $steps.store_path.outputs.stdout)"
               sql: >-
                 select
-                (select count(*) from events where run_id = (select run_id from runs where verification like '%step-groups-gate.yml' order by started_at desc limit 1) and kind = 'step_finished' and payload like '%skipped%blocked by failed step%') as skipped_blocked,
-                (select count(*) from events where run_id = (select run_id from runs where verification like '%step-groups-gate.yml' order by started_at desc limit 1) and kind = 'step_finished' and payload like '%"outcome":"ok"%') as ok_steps,
-                (select count(*) from events where run_id = (select run_id from runs where verification like '%step-groups-gate.yml' order by started_at desc limit 1) and kind = 'step_finished' and payload like '%skipped%collect%') as collect_skipped
+                  count(*) filter (where payload like '%skipped%blocked by failed step%') as skipped_blocked,
+                  count(*) filter (where payload like '%"outcome":"ok"%') as ok_steps,
+                  count(*) filter (where payload like '%skipped%collect%') as collect_skipped
+                from events
+                where run_id = json_extract(?, '$.run_id') and kind = 'step_finished'
+              params: [$steps.gate.outputs.stdout]
         assertions:
           - $steps.gate.outputs.exit_code != 0
           - $steps.evidence.outputs.rows[0].skipped_blocked == 1

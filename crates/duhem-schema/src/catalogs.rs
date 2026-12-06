@@ -58,7 +58,7 @@ pub(crate) fn merge_catalog(
         source,
     })?;
     let incoming: Catalog = serde_yml::from_str(&src).map_err(|source| LoadError::Yaml {
-        path,
+        path: path.clone(),
         source: source.into(),
     })?;
     for (page, elements) in incoming.pages {
@@ -67,8 +67,6 @@ pub(crate) fn merge_catalog(
             target.entry(element).or_insert(locator);
         }
     }
-    for (name, flow) in incoming.flows {
-        effective.flows.entry(name).or_insert(flow);
-    }
+    effective.fill_flows(incoming.flows, &path, &src);
     Ok(())
 }

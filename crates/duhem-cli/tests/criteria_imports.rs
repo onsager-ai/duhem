@@ -248,6 +248,178 @@ criteria:
     assert_eq!(native_shards, 1);
 }
 
+fn assert_authored_diagnostic(
+    cwd: &Path,
+    commands: &[&[&str]],
+    file: &str,
+    source: &str,
+    field: &str,
+    diagnostic: &str,
+) {
+    let line = source
+        .lines()
+        .position(|line| line.contains(field))
+        .unwrap()
+        + 1;
+    let expected = format!("{file}:{line}:");
+    for args in commands {
+        let output = cli(cwd).args(*args).output().unwrap();
+        let message = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let mut errors = message
+            .lines()
+            .filter(|line| line.contains(diagnostic))
+            .peekable();
+        assert!(errors.peek().is_some(), "{args:?}: {message}");
+        assert!(
+            errors.all(|line| line.contains(&expected)),
+            "{args:?}: expected {expected}: {message}"
+        );
+    }
+}
+
+#[test]
+fn inline_loop_reports_the_fragment_step_after_an_expanded_flow() {
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path();
+    std::fs::write(
+        cwd.join("leaf.yml"),
+        "\
+verification: Inline loop origins
+includes: [{ criteria: shared.yml }]
+inputs:
+  values: { type: array, default: [one] }
+flows:
+  helper:
+    steps:
+      - uses: cli/invoke
+        with: { command: 'true' }
+      - uses: cli/invoke
+        with: { command: 'true' }
+criteria: []
+",
+    )
+    .unwrap();
+    for phase in ["steps", "setup"] {
+        let fragment = format!(
+            "\
+criteria:
+  - id: SH-1
+    description: Inline loop preserves the authored steps.
+    checks:
+      - id: SH-1.1
+        {phase}:
+          - for_each: $inputs.values
+            as: item
+            max: 1
+            steps:
+              - call: helper
+              - uses: cli/invoke
+                with: {{ command: 'true', loop_typo: true }}
+        assertions: ['true']
+"
+        );
+        std::fs::write(cwd.join("shared.yml"), &fragment).unwrap();
+        assert_authored_diagnostic(
+            cwd,
+            &[
+                &["validate", "leaf.yml"],
+                &["resolve", "leaf.yml", "--format", "json"],
+                &["run", "--file", "leaf.yml", "--no-live", "--db", "run.db"],
+            ],
+            "shared.yml",
+            &fragment,
+            "loop_typo",
+            "no `with:` field `loop_typo`",
+        );
+        assert!(!cwd.join("run.db").exists());
+    }
+}
+
+#[test]
+fn inherited_flows_report_their_own_manifest_or_catalog_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path();
+    std::fs::write(
+        cwd.join("leaf.yml"),
+        "verification: Inherited flows\nincludes: [{ criteria: shared.yml }]\ncriteria: []\n",
+    )
+    .unwrap();
+    std::fs::write(
+        cwd.join("shared.yml"),
+        "\
+criteria:
+  - id: SH-1
+    description: The check uses the suite flow.
+    checks:
+      - id: SH-1.1
+        steps: [{ call: helper }]
+        assertions: ['true']
+",
+    )
+    .unwrap();
+    let root = "manifest_version: 1\nverifications: [{ path: leaf.yml }]\n";
+    for (action, field, diagnostic) in [
+        (
+            "cli/invoke",
+            "command: 'true', inherited_typo: true",
+            "no `with:` field `inherited_typo`",
+        ),
+        (
+            "ui/assert-element",
+            "locator: $pages.app.inherited, expected: visible",
+            "unknown page locator `$pages.app.inherited`",
+        ),
+    ] {
+        let flows = format!(
+            "\
+flows:
+  helper:
+    steps:
+      - uses: cli/invoke
+        with: {{ command: 'true' }}
+      - uses: {action}
+        with: {{ {field} }}
+"
+        );
+        for include in [None, Some("{ catalog: catalog.yml }"), Some("catalog.yml")] {
+            let (file, source) = match include {
+                None => {
+                    let source = format!("{root}{flows}");
+                    std::fs::write(cwd.join("duhem.yml"), &source).unwrap();
+                    ("duhem.yml", source)
+                }
+                Some(include) => {
+                    std::fs::write(cwd.join("catalog.yml"), &flows).unwrap();
+                    std::fs::write(
+                        cwd.join("duhem.yml"),
+                        format!("{root}includes: [{include}]\n"),
+                    )
+                    .unwrap();
+                    ("catalog.yml", flows.clone())
+                }
+            };
+            assert_authored_diagnostic(
+                cwd,
+                &[
+                    &["validate", "duhem.yml"],
+                    &["resolve", "duhem.yml", "--format", "json"],
+                    &["run", "duhem.yml", "--no-live", "--db", "run.db"],
+                    &["run", "--file", "leaf.yml", "--no-live", "--db", "run.db"],
+                ],
+                file,
+                &source,
+                field,
+                diagnostic,
+            );
+            assert!(!cwd.join("run.db").exists());
+        }
+    }
+}
+
 #[tokio::test]
 async fn missing_required_input_blocks_imported_checks_before_dispatch() {
     let temp = tempfile::tempdir().unwrap();

@@ -23,6 +23,13 @@ pub(crate) fn validate(
         let mut body = HashMap::new();
         for (phase, steps) in [("steps", &flow.steps), ("cleanup", &flow.cleanup)] {
             for (index, step) in steps.iter().enumerate() {
+                let start = errors.len();
+                let step_path = [
+                    Segment::key("flows"),
+                    Segment::key(name),
+                    Segment::key(phase),
+                    Segment::index(index),
+                ];
                 let site = format!("flow `{name}` {phase} step {index}");
                 for (field, expression) in [
                     (
@@ -37,16 +44,11 @@ pub(crate) fn validate(
                     let Some(expression) = expression else {
                         continue;
                     };
-                    let location = definition.source_map.scalar_location(
-                        &[
-                            Segment::key("flows"),
-                            Segment::key(name),
-                            Segment::key(phase),
-                            Segment::index(index),
-                            Segment::key(field),
-                        ],
-                        &expression.raw,
-                    );
+                    let mut field_path = step_path.to_vec();
+                    field_path.push(Segment::key(field));
+                    let location = definition
+                        .source_map
+                        .scalar_location(&field_path, &expression.raw);
                     expression.parsed.walk_paths(|path| {
                         let outputs: Option<&HashMap<&str, HashSet<String>>> = match path.root {
                             PathRoot::Steps => Some(&body),
@@ -65,6 +67,9 @@ pub(crate) fn validate(
                         }
                     });
                 }
+                definition
+                    .source_map
+                    .tag_step_errors(&mut errors[start..], &step_path);
                 if let Some(id) = &step.id {
                     let mut outputs = crate::validate::effective_outputs(step, outputs_for);
                     if let Some(flow) = step

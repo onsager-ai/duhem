@@ -629,6 +629,7 @@ mod tests {
             steps: None,
             for_each_body: Vec::new(),
             flow: None,
+            authored_path: Default::default(),
             flow_secrets: Vec::new(),
             group: Vec::new(),
             flow_cleanup: Vec::new(),

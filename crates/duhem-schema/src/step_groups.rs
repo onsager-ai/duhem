@@ -99,7 +99,7 @@ pub(crate) fn validate(definition: &VerificationDefinition) -> Vec<ValidationErr
         }
         definition
             .source_map
-            .tag_import_node_errors(&mut errs[start..], &block.path);
+            .tag_step_errors(&mut errs[start..], &block.path);
     }
     errs
 }

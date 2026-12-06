@@ -67,18 +67,16 @@ fn walk(
                 let message = format!(
                     "call `{call}` session `{name}` must name a declared context in a named-sessions check"
                 );
-                errors.push(
-                    match (v.source_map.imported_path_for_node(&field), location) {
-                        (Some(file), Some(at)) => {
-                            format!("{}:{}:{}: {message}", file.display(), at.line, at.column)
-                        }
-                        (Some(file), None) => format!("{}: {message}", file.display()),
-                        (None, Some(at)) => {
-                            format!("{message} at line {}, column {}", at.line, at.column)
-                        }
-                        (None, None) => message,
-                    },
-                );
+                errors.push(match (v.source_map.file_for_node(&field), location) {
+                    (Some(file), Some(at)) => {
+                        format!("{}:{}:{}: {message}", file.display(), at.line, at.column)
+                    }
+                    (Some(file), None) => format!("{}: {message}", file.display()),
+                    (None, Some(at)) => {
+                        format!("{message} at line {}, column {}", at.line, at.column)
+                    }
+                    (None, None) => message,
+                });
             }
             if let Some(flow) = v.flows.get(call) {
                 walk(

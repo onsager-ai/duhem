@@ -43,22 +43,15 @@ struct SourceNode {
     scalar: Option<String>,
 }
 
-/// Stable authored coordinate for a step after flow expansion.
-#[derive(Debug, Clone)]
-pub(crate) enum StepSourceOrigin {
-    AuthoredCheck { indices: Vec<usize> },
-    FlowDefinition { name: String, indices: Vec<usize> },
-}
+/// Structural address of a step before expansion. Equality deliberately
+/// ignores diagnostic metadata, as for SourceMap.
+#[doc(hidden)]
+#[derive(Debug, Clone, Default)]
+pub struct AuthoredStepPath(Option<Vec<SourcePathSegment>>);
 
-impl StepSourceOrigin {
-    pub(crate) fn prepend_group(&mut self, owner: Option<&str>, index: usize) {
-        match self {
-            Self::AuthoredCheck { indices } if owner.is_none() => indices.insert(0, index),
-            Self::FlowDefinition { name, indices } if owner == Some(name.as_str()) => {
-                indices.insert(0, index);
-            }
-            _ => {}
-        }
+impl PartialEq for AuthoredStepPath {
+    fn eq(&self, _other: &Self) -> bool {
+        true
     }
 }
 
@@ -73,8 +66,8 @@ impl StepSourceOrigin {
 pub struct SourceMap {
     nodes: BTreeMap<Vec<SourcePathSegment>, SourceNode>,
     keys: BTreeMap<Vec<SourcePathSegment>, SourceLocation>,
-    expanded_step_origins: BTreeMap<Vec<SourcePathSegment>, Vec<StepSourceOrigin>>,
     importing_leaf: Option<PathBuf>,
+    flow_files: BTreeMap<String, PathBuf>,
     imported_criteria: Vec<PathBuf>,
     criteria_imports: Vec<CriteriaImportSource>,
 }
@@ -113,12 +106,50 @@ fn shift_criterion(path: &mut [SourcePathSegment], offset: usize) -> bool {
     false
 }
 
-fn flow_steps_path(name: &str) -> Vec<SourcePathSegment> {
-    vec![
-        SourcePathSegment::key("flows"),
-        SourcePathSegment::key(name),
-        SourcePathSegment::key("steps"),
-    ]
+/// Assign coordinates before cloning and lowering moves steps between lists.
+pub(crate) fn record_authored_steps(def: &mut crate::VerificationDefinition) {
+    use SourcePathSegment as S;
+
+    fn record(steps: &mut [Step], block: &[S]) {
+        for (index, step) in steps.iter_mut().enumerate() {
+            let path = step.authored_path.0.get_or_insert_with(|| {
+                let mut path = block.to_vec();
+                path.push(S::index(index));
+                path
+            });
+            if let Some(body) = &mut step.steps {
+                let mut nested = path.clone();
+                nested.push(S::key("steps"));
+                record(body, &nested);
+            }
+        }
+    }
+
+    for (phase, steps) in [("setup", &mut def.setup), ("teardown", &mut def.teardown)] {
+        record(steps, &[S::key(phase)]);
+    }
+    for (name, flow) in &mut def.flows {
+        for (phase, steps) in [("steps", &mut flow.steps), ("cleanup", &mut flow.cleanup)] {
+            record(steps, &[S::key("flows"), S::key(name), S::key(phase)]);
+        }
+    }
+    for (ci, criterion) in def.criteria.iter_mut().enumerate() {
+        for (phase, steps) in [
+            ("setup", &mut criterion.setup),
+            ("teardown", &mut criterion.teardown),
+        ] {
+            record(steps, &[S::key("criteria"), S::index(ci), S::key(phase)]);
+        }
+        for (hi, check) in criterion.checks.iter_mut().enumerate() {
+            for (phase, steps) in [
+                ("setup", &mut check.setup),
+                ("steps", &mut check.steps),
+                ("teardown", &mut check.teardown),
+            ] {
+                record(steps, &check_path(ci, hi, phase));
+            }
+        }
+    }
 }
 
 impl SourceMap {
@@ -175,8 +206,54 @@ impl SourceMap {
     }
 
     pub(crate) fn file_for_node(&self, path: &[SourcePathSegment]) -> Option<&Path> {
-        self.imported_path_for_node(path)
-            .or(self.importing_leaf.as_deref())
+        use SourcePathSegment::Key;
+        let leaf = self.importing_leaf.as_deref()?;
+        if let [Key(root), Key(name), ..] = path
+            && root == "flows"
+            && let Some(file) = self.flow_files.get(name)
+        {
+            return Some(file);
+        }
+        Some(self.imported_path_for_node(path).unwrap_or(leaf))
+    }
+
+    pub(crate) fn record_flows<'a>(
+        &mut self,
+        path: &Path,
+        yaml: &str,
+        mut names: impl Iterator<Item = &'a str>,
+    ) {
+        let Some(first) = names.next() else { return };
+        let authored = Self::from_yaml(yaml);
+        for name in std::iter::once(first).chain(names) {
+            self.copy_flow_marks(name, path, &authored);
+        }
+    }
+
+    pub(crate) fn inherit_flow(&mut self, name: &str, from: &Self) {
+        if let Some(path) = from.flow_files.get(name) {
+            self.copy_flow_marks(name, path, from);
+        }
+    }
+
+    fn copy_flow_marks(&mut self, name: &str, path: &Path, from: &Self) {
+        let prefix = [
+            SourcePathSegment::key("flows"),
+            SourcePathSegment::key(name),
+        ];
+        self.flow_files.insert(name.to_owned(), path.to_path_buf());
+        self.nodes.extend(
+            from.nodes
+                .range(prefix.to_vec()..)
+                .take_while(|(key, _)| key.starts_with(&prefix))
+                .map(|(key, value)| (key.clone(), value.clone())),
+        );
+        self.keys.extend(
+            from.keys
+                .range(prefix.to_vec()..)
+                .take_while(|(key, _)| key.starts_with(&prefix))
+                .map(|(key, value)| (key.clone(), *value)),
+        );
     }
 
     pub(crate) fn id_site(&self, leaf: &Path, criterion: usize, check: Option<usize>) -> String {
@@ -213,19 +290,6 @@ impl SourceMap {
             let fallback = self.id_location(criterion, check);
             for error in errors {
                 *error = error.clone().at_source(path, fallback);
-            }
-        }
-    }
-
-    pub(crate) fn tag_import_node_errors(
-        &self,
-        errors: &mut [ValidationError],
-        path: &[SourcePathSegment],
-    ) {
-        if let Some(file) = self.imported_path_for_node(path) {
-            let fallback = self.node_location(path);
-            for error in errors {
-                *error = error.clone().at_source(file, fallback);
             }
         }
     }
@@ -308,57 +372,18 @@ impl SourceMap {
             && self.scalar_location(&check, check_id).is_some()
     }
 
-    pub(crate) fn record_expanded_step_origins(
-        &mut self,
-        block: Vec<SourcePathSegment>,
-        origins: Vec<StepSourceOrigin>,
-    ) {
-        self.expanded_step_origins.entry(block).or_insert(origins);
-    }
-
-    /// Map an expanded step back to its authored step mapping.
+    /// Find the original path; a still-authored step occupies its own index.
     pub(crate) fn authored_step_path(
         &self,
         block: &[SourcePathSegment],
         index: usize,
         step: &Step,
     ) -> Vec<SourcePathSegment> {
-        use SourcePathSegment::Index;
-
-        if let Some(origin) = self
-            .expanded_step_origins
-            .get(block)
-            .and_then(|origins| origins.get(index))
-        {
-            let (mut path, indices) = match origin {
-                StepSourceOrigin::AuthoredCheck { indices } => (block.to_vec(), indices),
-                StepSourceOrigin::FlowDefinition { name, indices } => {
-                    (flow_steps_path(name), indices)
-                }
-            };
-            for (depth, index) in indices.iter().enumerate() {
-                if depth > 0 {
-                    path.push(SourcePathSegment::key("steps"));
-                }
-                path.push(Index(*index));
-            }
-            return path;
-        }
-
-        if let Some(origin) = &step.flow {
-            let mut path = flow_steps_path(&origin.name);
-            path.push(Index(origin.inner_index as usize));
-            // A lifecycle or loop expansion may not carry a full authored
-            // coordinate. Use the flow name, but only use the index if it
-            // still identifies this action.
-            if !self.step_matches(&path, step) {
-                path.pop();
-            }
-            return path;
-        }
-        let mut path = block.to_vec();
-        path.push(Index(index));
-        path
+        step.authored_path.0.clone().unwrap_or_else(|| {
+            let mut path = block.to_vec();
+            path.push(SourcePathSegment::index(index));
+            path
+        })
     }
 
     pub(crate) fn step_matches(&self, path: &[SourcePathSegment], step: &Step) -> bool {

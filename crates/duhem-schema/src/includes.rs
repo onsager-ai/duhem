@@ -176,7 +176,7 @@ pub(crate) fn resolve_includes(
         )?;
         chain.pop();
 
-        merge_partial(effective, &partial);
+        merge_partial(effective, partial, &include_path, &inc_src);
     }
     Ok(())
 }
@@ -189,7 +189,12 @@ pub(crate) fn resolve_includes(
 /// list-shaped fields (`verifications:`, `includes:`) are concatenated.
 /// Adding a future field to the merge (e.g. `defaults:`) is a one-block
 /// addition here.
-fn merge_partial(effective: &mut RootManifest, incoming: &PartialRootManifest) {
+fn merge_partial(
+    effective: &mut RootManifest,
+    incoming: PartialRootManifest,
+    path: &Path,
+    src: &str,
+) {
     // Scalar/optional fields: root-wins, fill-if-absent.
     if effective.provision.is_none() {
         effective.provision = incoming.provision.clone();
@@ -215,12 +220,7 @@ fn merge_partial(effective: &mut RootManifest, incoming: &PartialRootManifest) {
                 .or_insert_with(|| locator.clone());
         }
     }
-    for (name, flow) in &incoming.flows {
-        effective
-            .flows
-            .entry(name.clone())
-            .or_insert_with(|| flow.clone());
-    }
+    effective.fill_flows(incoming.flows, path, src);
     // List-shaped fields: concatenate (root's already present first).
     effective
         .verifications

@@ -1594,8 +1594,9 @@ with `criteria_imports` (anchor-relative paths and SHA-256s in include order)
 and `definition_digest` (SHA-256 of the composed definition and source list
 before runtime input values are applied). The definition digest stays the same
 across check filters and shards. Changing a fragment's bytes changes
-its digest even if the effective YAML values stay the same. Fragment errors
-point to the fragment and, when available, the authored line and column.
+its digest even if the effective YAML values stay the same. Diagnostics
+point to the file that defines the step, including a fragment, manifest,
+or catalog, with the authored line and column when available.
 See the [two-app example](../verifications/criteria-imports-example/README.md).
 
 ### 10.5 Action types

@@ -259,6 +259,12 @@ pub struct Step {
     #[schemars(skip)]
     pub flow: Option<ExpandedFlowOrigin>,
 
+    /// Authored coordinates retained across groups, flows, and loop expansion.
+    #[doc(hidden)]
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub authored_path: crate::AuthoredStepPath,
+
     /// Secret parameter bindings inherited from the enclosing flow
     /// call. Kept off wire and registered before `StepStarted` so
     /// literal credentials receive the same sink-level masking as

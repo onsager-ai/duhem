@@ -28,6 +28,11 @@ use crate::viewport::Viewport;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RootManifest {
+    /// Authored flow marks and defining files, retained through composition.
+    #[doc(hidden)]
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub source_map: crate::SourceMap,
     /// Document version. v1 today; future schema changes bump this so
     /// a manifest written against today's loader refuses to silently
     /// reinterpret a future shape.
@@ -277,6 +282,18 @@ pub enum ManifestEntry {
 }
 
 impl RootManifest {
+    pub(crate) fn fill_flows(&mut self, incoming: FlowCatalog, path: &Path, yaml: &str) {
+        let mut added = Vec::new();
+        for (name, flow) in incoming {
+            if let std::collections::btree_map::Entry::Vacant(slot) = self.flows.entry(name) {
+                added.push(slot.key().clone());
+                slot.insert(flow);
+            }
+        }
+        self.source_map
+            .record_flows(path, yaml, added.iter().map(String::as_str));
+    }
+
     /// Parse a root manifest from YAML source. Does not resolve
     /// entries; call [`crate::load`] for the full discovery pipeline.
     pub fn from_yaml_str(src: &str) -> Result<Self, SchemaError> {

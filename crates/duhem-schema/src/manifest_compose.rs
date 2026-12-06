@@ -137,6 +137,11 @@ pub(crate) fn compose_manifest(manifest_path: &Path, src: &str) -> Result<RootMa
             supported: SUPPORTED_MANIFEST_VERSION,
         });
     }
+    manifest.source_map.record_flows(
+        manifest_path,
+        src,
+        manifest.flows.keys().map(String::as_str),
+    );
     // Compose `includes:` (spec #67) before any structural checks so
     // the rest of this function operates on the *effective* manifest —
     // root values plus include-supplied fills. Root-wins: an include
@@ -209,8 +214,11 @@ pub(crate) fn merge_manifest_catalogs_into_leaf(
         }
     }
     for (name, flow) in &manifest.flows {
-        def.flows
-            .entry(name.clone())
-            .or_insert_with(|| flow.clone());
+        if let std::collections::btree_map::Entry::Vacant(slot) = def.flows.entry(name.clone()) {
+            slot.insert(flow.clone());
+            if def.has_criteria_imports() {
+                def.source_map.inherit_flow(name, &manifest.source_map);
+            }
+        }
     }
 }

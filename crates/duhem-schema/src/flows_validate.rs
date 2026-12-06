@@ -50,7 +50,21 @@ pub(crate) fn validate_authored(definition: &VerificationDefinition) -> Vec<Stri
     }
 
     for (name, flow) in &definition.flows {
+        let start = errors.len();
         validate_flow(name, flow, &definition.flows, &mut errors);
+        let path = [
+            crate::source::SourcePathSegment::key("flows"),
+            crate::source::SourcePathSegment::key(name),
+        ];
+        if let Some(file) = definition.source_map.file_for_node(&path) {
+            let site = match definition.source_map.node_location(&path) {
+                Some(at) => format!("{}:{}:{}", file.display(), at.line, at.column),
+                None => file.display().to_string(),
+            };
+            for error in &mut errors[start..] {
+                *error = format!("{site}: {error}");
+            }
+        }
     }
     validate_flow_graph(&definition.flows, &mut errors);
 

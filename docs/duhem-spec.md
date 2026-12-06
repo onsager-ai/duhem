@@ -1530,6 +1530,23 @@ the same `call:` form directly, with the same
 `params:`/`with:` validation (§10.3.4/§10.3.5/§10.3.6); it is not
 limited to a `for_each:` step's body (§10.3.3).
 
+The loader checks each call's bindings before expansion. For a flow named
+`echo` with a string parameter `text`, this call passes a declared string
+input from the caller:
+
+```yaml
+- call: echo
+  with: {text: $inputs.message}
+```
+
+Changing the binding to `with: {text: 7}` points at the value `7` and
+reports that `echo` expects a string for `text` but received an integer.
+An unknown flow points at `call:`. A missing parameter points at the
+`with:` map when present, or at `call:` otherwise. An unknown argument
+points at its key, and an undeclared input points at the expression that
+references it, even when the expression is nested or the flow never uses
+the parameter.
+
 The loader expands every call into ordinary action steps before the
 runtime sees the definition. Parameters replace `$params.*`, inner ids
 are namespaced per invocation, and a flow's `outputs:` map is the whole

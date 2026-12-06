@@ -14,7 +14,9 @@ pub(crate) fn unknown_actions(
             let Some(uses) = step.uses.as_deref() else {
                 continue;
             };
-            if action_for(uses).is_some() {
+            // The authored catalog block carries the definition location
+            // for expanded actions, once even if the flow is called twice.
+            if step.flow.is_some() || action_for(uses).is_some() {
                 continue;
             }
             let mut path = block.path.clone();
@@ -22,9 +24,11 @@ pub(crate) fn unknown_actions(
                 SourcePathSegment::index(index),
                 SourcePathSegment::key("uses"),
             ]);
+            let source = definition.source_map.for_path(&path);
             errors.push(ValidationError::UnknownAction {
                 uses: uses.to_string(),
-                location: definition.source_map.scalar_location(&path, uses),
+                location: source.scalar_location(&path, uses),
+                file: source.file().map(std::path::Path::to_path_buf),
             });
         }
     }

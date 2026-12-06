@@ -8,6 +8,7 @@
 //! `manifest.rs`).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::manifest::{
     LoadError, MANIFEST_CANDIDATES, RootManifest, SUPPORTED_MANIFEST_VERSION,
@@ -137,6 +138,14 @@ pub(crate) fn compose_manifest(manifest_path: &Path, src: &str) -> Result<RootMa
             supported: SUPPORTED_MANIFEST_VERSION,
         });
     }
+    if !manifest.flows.is_empty() {
+        let source = flow_source(manifest_path, src);
+        for name in manifest.flows.keys() {
+            manifest
+                .source_map
+                .record_flow_source(name.clone(), Arc::clone(&source));
+        }
+    }
     // Compose `includes:` (spec #67) before any structural checks so
     // the rest of this function operates on the *effective* manifest —
     // root values plus include-supplied fills. Root-wins: an include
@@ -209,8 +218,37 @@ pub(crate) fn merge_manifest_catalogs_into_leaf(
         }
     }
     for (name, flow) in &manifest.flows {
-        def.flows
-            .entry(name.clone())
-            .or_insert_with(|| flow.clone());
+        def.flows.entry(name.clone()).or_insert_with(|| {
+            def.source_map
+                .inherit_flow_source(name, &manifest.source_map);
+            flow.clone()
+        });
     }
+}
+
+/// Fill vacant flow entries together with the source document that supplied them.
+pub(crate) fn merge_flows(
+    manifest: &mut RootManifest,
+    flows: crate::verification::FlowCatalog,
+    path: &Path,
+    src: &str,
+) {
+    if flows.is_empty() {
+        return;
+    }
+    let source = flow_source(path, src);
+    for (name, flow) in flows {
+        manifest.flows.entry(name.clone()).or_insert_with(|| {
+            manifest
+                .source_map
+                .record_flow_source(name, Arc::clone(&source));
+            flow
+        });
+    }
+}
+
+fn flow_source(path: &Path, src: &str) -> Arc<crate::SourceMap> {
+    let mut source = crate::SourceMap::from_yaml(src);
+    source.set_file(path);
+    Arc::new(source)
 }

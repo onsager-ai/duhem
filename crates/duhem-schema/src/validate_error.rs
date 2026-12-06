@@ -6,6 +6,8 @@
 //! different reasons than the validation walks, so it is the natural
 //! seam.
 
+use std::path::{Path, PathBuf};
+
 use thiserror::Error;
 
 use crate::SourceLocation;
@@ -361,6 +363,7 @@ pub enum ValidationError {
     UnknownAction {
         uses: String,
         location: Option<SourceLocation>,
+        file: Option<PathBuf>,
     },
 
     #[error(
@@ -420,6 +423,14 @@ pub enum ValidationError {
 }
 
 impl ValidationError {
+    /// Authored file when a diagnostic has source provenance of its own.
+    pub fn file(&self) -> Option<&Path> {
+        match self {
+            Self::UnknownAction { file, .. } => file.as_deref(),
+            _ => None,
+        }
+    }
+
     /// Exact source position of the offending scalar, when proven.
     pub fn location(&self) -> Option<SourceLocation> {
         match self {

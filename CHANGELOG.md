@@ -30,6 +30,7 @@ The pre-consolidation long-form history for v0.1.0–v0.1.8 is frozen in
 ## Unreleased
 
 - [breaking] The dashboard runs API returns up to 50 top-level runs by default. Follow its next-page Link header to read older runs, and use limit to request up to 100 roots. (#745)
+- [clarifying] Report invalid reusable flow calls and bindings at the authored YAML location. (#754)
 
 ## v0.9.7 — 2026-11-26
 

@@ -127,7 +127,7 @@ pub enum LoadError {
     #[error("{path}: manifest input validation failed: {message}")]
     InvalidManifestInputs { path: PathBuf, message: String },
     /// A reusable flow is structurally invalid or cannot be expanded.
-    #[error("{path}: flow validation failed: {message}")]
+    #[error("{path}: flow validation failed\n{message}")]
     InvalidFlows { path: PathBuf, message: String },
     /// A leaf loaded by explicit path (issue #384: `-f`/`--file`, or an
     /// explicit positional file) references `$pages.*` and/or a

@@ -11,7 +11,7 @@ use crate::includes::MAX_INCLUDE_DEPTH;
 use crate::source::StepSourceOrigin;
 use crate::step::{ExpandedFlowOrigin, FlowCleanup, Step, StepCondition, StepGroupFrame};
 use crate::step_groups;
-use crate::verification::{Flow, FlowCatalog, InputDecl, InputType, VerificationDefinition};
+use crate::verification::{Flow, FlowCatalog, InputDecl, VerificationDefinition};
 
 #[path = "flows_validate.rs"]
 mod validation;
@@ -21,6 +21,13 @@ pub(crate) const MAX_FLOW_DEPTH: usize = MAX_INCLUDE_DEPTH;
 
 /// Validate every flow-facing rule and expand all check invocations.
 pub(crate) fn validate_and_expand(definition: &mut VerificationDefinition) -> Result<(), String> {
+    validate_and_expand_with_inputs(definition, &BTreeMap::new())
+}
+
+pub(crate) fn validate_and_expand_with_inputs(
+    definition: &mut VerificationDefinition,
+    manifest_inputs: &BTreeMap<String, InputDecl>,
+) -> Result<(), String> {
     let group_errors = step_groups::validate(definition);
     if !group_errors.is_empty() {
         return Err(group_errors
@@ -33,9 +40,9 @@ pub(crate) fn validate_and_expand(definition: &mut VerificationDefinition) -> Re
             .join("; "));
     }
 
-    let errors = validate_authored(definition);
+    let errors = validation::validate_with_manifest_inputs(definition, manifest_inputs);
     if !errors.is_empty() {
-        return Err(errors.join("; "));
+        return Err(errors.join("\n"));
     }
 
     let catalog = definition.flows.clone();

@@ -115,6 +115,10 @@ pub struct RootManifest {
     /// root-wins; a leaf-local flow with the same name wins.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub flows: FlowCatalog,
+    #[doc(hidden)]
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub source_map: crate::SourceMap,
     /// Suite-wide defaults (`docs/duhem-spec.md` §10.4, spec #66).
     /// A single `defaults:` block that every leaf the manifest expands
     /// to inherits — so an author sets the timeout budget, the
@@ -492,10 +496,13 @@ fn classify_yaml(path: &Path, src: &str) -> Result<Shape, LoadError> {
 }
 
 fn load_leaf_authored(path: &Path, src: &str) -> Result<VerificationDefinition, LoadError> {
-    VerificationDefinition::from_yaml_str(src).map_err(|e| LoadError::Yaml {
-        path: path.to_path_buf(),
-        source: e,
-    })
+    let mut definition =
+        VerificationDefinition::from_yaml_str(src).map_err(|e| LoadError::Yaml {
+            path: path.to_path_buf(),
+            source: e,
+        })?;
+    definition.source_map.set_file(path);
+    Ok(definition)
 }
 
 fn load_leaf(path: &Path, src: &str) -> Result<VerificationDefinition, LoadError> {
@@ -635,12 +642,12 @@ fn load_manifest(manifest_path: &Path, src: &str) -> Result<Loaded, LoadError> {
             // Leaf-local entries win over the effective manifest
             // catalog, element by element.
             crate::manifest_compose::merge_manifest_catalogs_into_leaf(&manifest, &mut def);
-            crate::flows::validate_and_expand(&mut def).map_err(|message| {
-                LoadError::InvalidFlows {
+            crate::flows::validate_and_expand_with_inputs(&mut def, &manifest.inputs).map_err(
+                |message| LoadError::InvalidFlows {
                     path: leaf_path.clone(),
                     message,
-                }
-            })?;
+                },
+            )?;
             leaves.push(LoadedLeaf {
                 path: leaf_path,
                 definition: def,

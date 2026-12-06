@@ -1,9 +1,20 @@
 //! Authored flow validation, separate from static expansion.
 use super::*;
+use crate::source::SourcePathSegment as Segment;
+
+#[path = "flow_calls.rs"]
+mod calls;
 
 /// Validate authored flows without mutation, for both loader and validator.
 pub(crate) fn validate_authored(definition: &VerificationDefinition) -> Vec<String> {
-    let mut errors = Vec::new();
+    validate_with_manifest_inputs(definition, &BTreeMap::new())
+}
+
+pub(super) fn validate_with_manifest_inputs(
+    definition: &VerificationDefinition,
+    manifest_inputs: &BTreeMap<String, InputDecl>,
+) -> Vec<String> {
+    let mut errors = calls::validate(definition, manifest_inputs);
 
     validate_lifecycle_dispatch(&definition.setup, "setup step", definition, &mut errors);
     validate_lifecycle_dispatch(
@@ -48,9 +59,9 @@ pub(crate) fn validate_authored(definition: &VerificationDefinition) -> Vec<Stri
     }
 
     for (name, flow) in &definition.flows {
-        validate_flow(name, flow, &definition.flows, &mut errors);
+        validate_flow(name, flow, definition, &mut errors);
     }
-    validate_flow_graph(&definition.flows, &mut errors);
+    validate_flow_graph(definition, &mut errors);
 
     for criterion in &definition.criteria {
         for check in &criterion.checks {
@@ -99,17 +110,6 @@ pub(crate) fn validate_authored(definition: &VerificationDefinition) -> Vec<Stri
                     criterion.id, check.id
                 );
                 validate_dispatch(step, &site, &mut errors);
-                if let Some(name) = &step.call {
-                    validate_call(
-                        name,
-                        step,
-                        &definition.flows,
-                        &definition.inputs,
-                        None,
-                        &site,
-                        &mut errors,
-                    );
-                }
             }
         }
     }
@@ -146,17 +146,6 @@ fn validate_lifecycle_dispatch(
                     ));
                 }
             }
-        }
-        if let Some(name) = &step.call {
-            validate_call(
-                name,
-                step,
-                &definition.flows,
-                &definition.inputs,
-                None,
-                &site,
-                errors,
-            );
         }
         if let Some(body) = &step.steps {
             // A `for_each:` body or a step group: each inner step still
@@ -223,21 +212,35 @@ fn validate_dispatch(step: &Step, site: &str, errors: &mut Vec<String>) {
     }
 }
 
-fn validate_flow(name: &str, flow: &Flow, catalog: &FlowCatalog, errors: &mut Vec<String>) {
+fn validate_flow(
+    name: &str,
+    flow: &Flow,
+    definition: &VerificationDefinition,
+    errors: &mut Vec<String>,
+) {
+    let path = [Segment::key("flows"), Segment::key(name)];
+    let source = definition.source_map.for_path(&path);
+    let site = calls::marked(source, &path, false);
     if flow.steps.is_empty() {
-        errors.push(format!("flow `{name}` has no steps"));
+        errors.push(format!("{site}flow `{name}` has no steps"));
     }
     for (param, decl) in &flow.params {
+        let mut path = path.to_vec();
+        path.extend([Segment::key("params"), Segment::key(param)]);
+        let mark = calls::marked(source, &path, true);
         if decl.kind.is_none() {
-            errors.push(format!("flow `{name}` param `{param}` is missing `type:`"));
+            errors.push(format!(
+                "{mark}flow `{name}` param `{param}` is missing `type:`"
+            ));
         }
         if decl.inherit || decl.default.is_some() || decl.env.is_some() {
             errors.push(format!(
-                "flow `{name}` param `{param}` may declare only `type:` and `secret:`"
+                "{mark}flow `{name}` param `{param}` may declare only `type:` and `secret:`"
             ));
         }
     }
 
+    let start = errors.len();
     if !flow.cleanup_policy.is_required() && flow.cleanup.is_empty() {
         errors.push(format!(
             "flow `{name}` declares `cleanup_policy:` without `cleanup:`"
@@ -275,7 +278,10 @@ fn validate_flow(name: &str, flow: &Flow, catalog: &FlowCatalog, errors: &mut Ve
         {
             errors.push(format!("flow `{name}` has duplicate step id `{id}`"));
         }
-        let mut references = vec![step.with.clone()];
+        let mut references = Vec::new();
+        if step.call.is_none() {
+            references.push(step.with.clone());
+        }
         if let Some(expr) = &step.for_each {
             references.push(serde_yml::Value::String(expr.raw.clone()));
         }
@@ -295,20 +301,9 @@ fn validate_flow(name: &str, flow: &Flow, catalog: &FlowCatalog, errors: &mut Ve
                 }
             });
         }
-        if let Some(called) = &step.call {
-            validate_call(
-                called,
-                step,
-                catalog,
-                &BTreeMap::new(),
-                Some(&flow.params),
-                &site,
-                errors,
-            );
-        }
     }
 
-    validate_flow_cleanup(name, flow, catalog, errors);
+    validate_flow_cleanup(name, flow, &definition.flows, errors);
 
     for (output, raw) in &flow.outputs {
         let Some((step_id, _)) = step_output_reference(raw) else {
@@ -327,6 +322,11 @@ fn validate_flow(name: &str, flow: &Flow, catalog: &FlowCatalog, errors: &mut Ve
                 "flow `{name}` output `{output}` references unknown inner step `{step_id}`"
             ));
         }
+    }
+    // Parameter errors have their own marks. Other flow-level rules retain
+    // the defining document even when they have no finer coordinate.
+    for error in &mut errors[start..] {
+        error.insert_str(0, &site);
     }
 }
 
@@ -379,7 +379,10 @@ fn validate_flow_cleanup(name: &str, flow: &Flow, catalog: &FlowCatalog, errors:
                 errors.push(format!("{site}: `for_each:` body exceeds depth 1"));
             }
         }
-        let mut references = vec![step.with.clone()];
+        let mut references = Vec::new();
+        if step.call.is_none() {
+            references.push(step.with.clone());
+        }
         if let StepCondition::Expr(condition) = &step.condition {
             references.push(serde_yml::Value::String(condition.raw.clone()));
         }
@@ -409,21 +412,12 @@ fn validate_flow_cleanup(name: &str, flow: &Flow, catalog: &FlowCatalog, errors:
                 }
             });
         }
-        if let Some(called) = &step.call {
-            validate_call(
-                called,
-                step,
-                catalog,
-                &BTreeMap::new(),
-                Some(&flow.params),
-                &site,
-                errors,
-            );
-            if registers_cleanup(called, catalog, &mut BTreeSet::new()) {
-                errors.push(format!(
-                    "{site}: flow `{called}` declares `cleanup:` and cannot be called from a flow's `cleanup:`"
-                ));
-            }
+        if let Some(called) = &step.call
+            && registers_cleanup(called, catalog, &mut BTreeSet::new())
+        {
+            errors.push(format!(
+                "{site}: flow `{called}` declares `cleanup:` and cannot be called from a flow's `cleanup:`"
+            ));
         }
         if let Some(id) = &step.id
             && !ids.insert(id.as_str())
@@ -435,97 +429,8 @@ fn validate_flow_cleanup(name: &str, flow: &Flow, catalog: &FlowCatalog, errors:
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn validate_call(
-    name: &str,
-    step: &Step,
-    catalog: &FlowCatalog,
-    leaf_inputs: &BTreeMap<String, InputDecl>,
-    outer_params: Option<&BTreeMap<String, InputDecl>>,
-    site: &str,
-    errors: &mut Vec<String>,
-) {
-    let Some(flow) = catalog.get(name) else {
-        errors.push(format!("{site}: unknown flow `{name}`"));
-        return;
-    };
-    if flow.params.is_empty() && step.with.is_null() {
-        return;
-    }
-    let Some(with) = step.with.as_mapping() else {
-        errors.push(format!(
-            "{site}: flow `{name}` expects `with:` to be a parameter map"
-        ));
-        return;
-    };
-    let supplied: BTreeMap<&str, &serde_yml::Value> = with
-        .iter()
-        .filter_map(|(key, value)| key.as_str().map(|key| (key, value)))
-        .collect();
-    for param in flow.params.keys() {
-        if !supplied.contains_key(param.as_str()) {
-            errors.push(format!(
-                "{site}: flow `{name}` is missing parameter `{param}`"
-            ));
-        }
-    }
-    for param in supplied.keys() {
-        if !flow.params.contains_key(*param) {
-            errors.push(format!(
-                "{site}: flow `{name}` received unknown parameter `{param}`"
-            ));
-        }
-    }
-    for (param, value) in supplied {
-        let Some(expected) = flow.params.get(param).and_then(|decl| decl.kind) else {
-            continue;
-        };
-        if let Some(actual) = value_type(value, leaf_inputs, outer_params)
-            && actual != expected
-            && !matches!((expected, actual), (InputType::Number, InputType::Integer))
-        {
-            errors.push(format!(
-                "{site}: flow `{name}` parameter `{param}` expects `{expected}`, got `{actual}`"
-            ));
-        }
-    }
-}
-
-fn value_type(
-    value: &serde_yml::Value,
-    leaf_inputs: &BTreeMap<String, InputDecl>,
-    outer_params: Option<&BTreeMap<String, InputDecl>>,
-) -> Option<InputType> {
-    use serde_yml::Value;
-    match value {
-        Value::String(raw) => {
-            if let Some(name) = raw.strip_prefix("$inputs.").and_then(reference_head) {
-                return leaf_inputs.get(name).and_then(|decl| decl.kind);
-            }
-            if let Some(name) = raw.strip_prefix("$params.").and_then(reference_head) {
-                return outer_params
-                    .and_then(|params| params.get(name))
-                    .and_then(|decl| decl.kind);
-            }
-            if raw.starts_with("$pages.") {
-                return Some(InputType::Object);
-            }
-            // deliberately untrimmed: leading-space strings are literals here (#540)
-            if raw.starts_with('$') {
-                return None;
-            }
-            Some(InputType::String)
-        }
-        Value::Bool(_) => Some(InputType::Boolean),
-        Value::Number(number) if number.is_i64() => Some(InputType::Integer),
-        Value::Number(_) => Some(InputType::Number),
-        Value::Sequence(_) => Some(InputType::Array),
-        Value::Mapping(_) => Some(InputType::Object),
-        Value::Null | Value::Tagged(_) => None,
-    }
-}
-
-fn validate_flow_graph(catalog: &FlowCatalog, errors: &mut Vec<String>) {
+fn validate_flow_graph(definition: &VerificationDefinition, errors: &mut Vec<String>) {
+    let catalog = &definition.flows;
     fn visit(
         name: &str,
         catalog: &FlowCatalog,
@@ -563,20 +468,12 @@ fn validate_flow_graph(catalog: &FlowCatalog, errors: &mut Vec<String>) {
     }
 
     for name in catalog.keys() {
+        let start = errors.len();
         visit(name, catalog, &mut Vec::new(), 0, errors);
-    }
-}
-
-#[cfg(test)]
-mod value_type_tests {
-    use super::*;
-
-    #[test]
-    fn leading_space_expression_is_a_string() {
-        let value = serde_yml::Value::String(" $inputs.x".into());
-        assert_eq!(
-            value_type(&value, &BTreeMap::new(), None),
-            Some(InputType::String)
-        );
+        let path = [Segment::key("flows"), Segment::key(name)];
+        let mark = calls::marked(definition.source_map.for_path(&path), &path, true);
+        for error in &mut errors[start..] {
+            error.insert_str(0, &mark);
+        }
     }
 }

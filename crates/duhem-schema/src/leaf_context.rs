@@ -45,8 +45,7 @@ use crate::verification::{PageCatalog, VerificationDefinition};
 ///   expands unchanged. Returns `Ok(None)`.
 /// - No manifest is found and `def` *does* reference manifest-only
 ///   content: fails with [`LoadError::UnresolvedWithoutRootManifest`],
-///   naming every unresolved reference and where it would normally be
-///   defined — not the flow expander's generic "unknown flow" error.
+///   with the missing catalog context alongside authored call diagnostics.
 pub(crate) fn resolve_leaf_through_root_manifest(
     leaf_path: &Path,
     def: &mut VerificationDefinition,
@@ -68,30 +67,33 @@ pub(crate) fn resolve_leaf_through_root_manifest(
                 })?;
             let manifest = compose_manifest(&manifest_path, &manifest_src)?;
             merge_manifest_catalogs_into_leaf(&manifest, def);
-            crate::flows::validate_and_expand(def).map_err(|message| LoadError::InvalidFlows {
-                path: leaf_path.to_path_buf(),
-                message,
-            })?;
+            crate::flows::validate_and_expand_with_inputs(def, &manifest.inputs).map_err(
+                |message| LoadError::InvalidFlows {
+                    path: leaf_path.to_path_buf(),
+                    message,
+                },
+            )?;
             Ok(Some(manifest_path))
         }
         Err(LoadError::ManifestNotFound { .. }) => {
             let (flows, pages) = unresolved_leaf_references(def);
+            let validation = crate::flows::validate_and_expand(def);
             if flows.is_empty() && pages.is_empty() {
-                // Genuinely self-contained (spec requirement: a leaf
-                // with no manifest-only references still runs
-                // unchanged) — expand against its own local catalog,
-                // today's behavior.
-                crate::flows::validate_and_expand(def).map_err(|message| {
-                    LoadError::InvalidFlows {
+                return validation
+                    .map(|()| None)
+                    .map_err(|message| LoadError::InvalidFlows {
                         path: leaf_path.to_path_buf(),
                         message,
-                    }
-                })?;
-                return Ok(None);
+                    });
             }
+            let hint = describe_unresolved_refs(&flows, &pages, start);
+            let detail = match validation {
+                Ok(()) => hint,
+                Err(message) => format!("{hint}\n{message}"),
+            };
             Err(LoadError::UnresolvedWithoutRootManifest {
                 path: leaf_path.to_path_buf(),
-                detail: describe_unresolved_refs(&flows, &pages, start),
+                detail,
             })
         }
         Err(e) => Err(e),

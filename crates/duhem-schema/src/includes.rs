@@ -177,6 +177,7 @@ pub(crate) fn resolve_includes(
         chain.pop();
 
         merge_partial(effective, &partial);
+        crate::manifest_compose::merge_flows(effective, partial.flows, &include_path, &inc_src);
     }
     Ok(())
 }
@@ -214,12 +215,6 @@ fn merge_partial(effective: &mut RootManifest, incoming: &PartialRootManifest) {
                 .entry(element.clone())
                 .or_insert_with(|| locator.clone());
         }
-    }
-    for (name, flow) in &incoming.flows {
-        effective
-            .flows
-            .entry(name.clone())
-            .or_insert_with(|| flow.clone());
     }
     // List-shaped fields: concatenate (root's already present first).
     effective

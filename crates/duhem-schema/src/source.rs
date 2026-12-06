@@ -7,6 +7,8 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_yml::libyml::error::Mark;
 use serde_yml::libyml::parser::{Event, Parser};
@@ -60,6 +62,8 @@ pub(crate) enum StepSourceOrigin {
 pub struct SourceMap {
     nodes: BTreeMap<Vec<SourcePathSegment>, SourceNode>,
     keys: BTreeMap<Vec<SourcePathSegment>, SourceLocation>,
+    file: Option<PathBuf>,
+    flow_sources: BTreeMap<String, Arc<SourceMap>>,
     expanded_step_origins: BTreeMap<(usize, usize, usize), StepSourceOrigin>,
 }
 
@@ -108,6 +112,35 @@ impl SourceMap {
             }
         }
         map
+    }
+
+    pub(crate) fn set_file(&mut self, file: &Path) {
+        self.file = Some(file.to_path_buf());
+    }
+
+    pub(crate) fn file(&self) -> Option<&Path> {
+        self.file.as_deref()
+    }
+
+    pub(crate) fn record_flow_source(&mut self, name: String, source: Arc<SourceMap>) {
+        self.flow_sources.insert(name, source);
+    }
+
+    pub(crate) fn inherit_flow_source(&mut self, name: &str, catalog: &SourceMap) {
+        if let Some(source) = catalog.flow_sources.get(name) {
+            self.record_flow_source(name.to_owned(), Arc::clone(source));
+        }
+    }
+
+    pub(crate) fn for_path(&self, path: &[SourcePathSegment]) -> &Self {
+        match path {
+            [
+                SourcePathSegment::Key(root),
+                SourcePathSegment::Key(name),
+                ..,
+            ] if root == "flows" => self.flow_sources.get(name).map_or(self, Arc::as_ref),
+            _ => self,
+        }
     }
 
     /// Return a mark only when both the structural path and decoded scalar

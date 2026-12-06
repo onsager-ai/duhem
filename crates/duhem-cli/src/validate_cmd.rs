@@ -136,7 +136,7 @@ fn format_load_error(e: LoadError) -> String {
 /// failures; unlocated variants retain a file-level `<path>:` fallback.
 pub(crate) fn format_validation_errors(path: Option<&Path>, errs: &[ValidationError]) -> String {
     errs.iter()
-        .map(|error| match (path, error.location()) {
+        .map(|error| match (error.file().or(path), error.location()) {
             (Some(path), Some(location)) => format!(
                 "{}:{}:{}: [schema v{SCHEMA_VERSION}] validation error: {error}",
                 path.display(),

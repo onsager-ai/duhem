@@ -226,9 +226,13 @@ fn resolve_leaf(
         validate_with_action_catalog(&leaf.definition, &crate::contract_check::catalog_outputs)
     {
         errors.extend(validation.into_iter().map(|error| {
-            let message = match error.location() {
-                Some(location) => format!("{}:{}: {error}", location.line, location.column),
-                None => error.to_string(),
+            let message = match (error.file(), error.location()) {
+                (Some(file), Some(at)) => {
+                    format!("{}:{}:{}: {error}", file.display(), at.line, at.column)
+                }
+                (Some(file), None) => format!("{}: {error}", file.display()),
+                (None, Some(at)) => format!("{}:{}: {error}", at.line, at.column),
+                (None, None) => error.to_string(),
             };
             ResolveError {
                 stage: "validation",

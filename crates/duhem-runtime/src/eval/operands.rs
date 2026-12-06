@@ -48,7 +48,25 @@ struct RecordingContext<'a> {
     comparison: RefCell<Option<String>>,
 }
 
+impl RecordingContext<'_> {
+    fn insert_operand(&self, label: String, value: &Value) {
+        let mut values = self.values.borrow_mut();
+        // Keep distinct evaluations of the same expression.
+        let mut key = label.clone();
+        let mut occurrence = 2;
+        while values.contains_key(&key) {
+            key = format!("{label} [evaluation {occurrence}]");
+            occurrence += 1;
+        }
+        values.insert(key, value_to_json(value));
+    }
+}
+
 impl EvalContext for RecordingContext<'_> {
+    fn record_within_operand(&self, path: &Path, args: &[Expr], name: &str, value: &Value) {
+        self.insert_operand(format!("{}.{name}", call_label(path, args)), value);
+    }
+
     fn record_comparison(&self, op: BinOp, lhs: &Value, rhs: &Value) {
         *self.comparison.borrow_mut() = super::comparison_detail(op, lhs, rhs);
     }
@@ -84,17 +102,7 @@ impl EvalContext for RecordingContext<'_> {
     }
     fn record_operand(&self, expr: &Expr, value: &Value) {
         if matches!(expr, Expr::Path(_) | Expr::Call { .. }) {
-            let mut values = self.values.borrow_mut();
-            let label = label(expr);
-            // Repeated helpers such as now() may return different values.
-            // Retain each evaluation instead of overwriting earlier evidence.
-            let mut key = label.clone();
-            let mut occurrence = 2;
-            while values.contains_key(&key) {
-                key = format!("{label} [evaluation {occurrence}]");
-                occurrence += 1;
-            }
-            values.insert(key, value_to_json(value));
+            self.insert_operand(label(expr), value);
         }
     }
 }
@@ -129,14 +137,18 @@ fn path_label(path: &Path) -> String {
     out
 }
 
+fn call_label(path: &Path, args: &[Expr]) -> String {
+    format!(
+        "${}({})",
+        path_label(path),
+        args.iter().map(label).collect::<Vec<_>>().join(", ")
+    )
+}
+
 fn label(expr: &Expr) -> String {
     match expr {
         Expr::Path(path) => format!("${}", path_label(path)),
-        Expr::Call { path, args } => format!(
-            "${}({})",
-            path_label(path),
-            args.iter().map(label).collect::<Vec<_>>().join(", ")
-        ),
+        Expr::Call { path, args } => call_label(path, args),
         Expr::Lit(lit) => match lit {
             Literal::Bool(v) => v.to_string(),
             Literal::Int(v) => v.to_string(),

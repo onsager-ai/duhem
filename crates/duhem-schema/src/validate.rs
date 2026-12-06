@@ -1714,6 +1714,7 @@ criteria:
             ("contains", r#"$runtime.contains("x", "x")"#),
             ("matches", r#"$runtime.matches("x", "x")"#),
             ("any", r#"$runtime.any("x", "field", "value")"#),
+            ("within", "$runtime.within(1, 2, 1)"),
             ("lower", r#"$runtime.lower("x")"#),
             ("upper", r#"$runtime.upper("x")"#),
             ("trim", r#"$runtime.trim("x")"#),

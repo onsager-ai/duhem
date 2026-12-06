@@ -271,3 +271,48 @@ criteria:
             == Some(&json!(secret.to_uppercase()))
     )));
 }
+
+#[tokio::test]
+async fn within_evidence_masks_an_invalid_secret_operand() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Arc::new(
+        SqliteStore::open(tmp.path().join("evidence.db"))
+            .await
+            .unwrap(),
+    );
+    let def = VerificationDefinition::from_yaml_str(
+        r#"
+verification: Mask numeric tolerance operands
+inputs:
+  token: { type: string, secret: true }
+criteria:
+  - id: AC-1
+    description: Secret operands remain masked
+    checks:
+      - id: AC-1.1
+        assertions:
+          - $runtime.within(3, $inputs.token, 1)
+"#,
+    )
+    .unwrap();
+    let secret = "sensitive-tolerance-operand";
+    let outcome = Engine::new()
+        .with_store(store.clone())
+        .run_with_metadata(&def, BTreeMap::from([("token".into(), json!(secret))]))
+        .await
+        .unwrap();
+    assert_eq!(outcome.verdict.state, VerdictState::Fail);
+    let trace = Trace::from_store(store.as_ref(), &outcome.run_id)
+        .await
+        .unwrap();
+    assert!(
+        !serde_json::to_string(trace.events())
+            .unwrap()
+            .contains(secret)
+    );
+    assert!(trace.events().iter().any(|event| matches!(&event.payload,
+        EventPayload::AssertionEvaluated { operands: Some(values), .. }
+        if values.get("$runtime.within(3, $inputs.token, 1).expected")
+            == Some(&json!("[redacted:token]"))
+    )));
+}

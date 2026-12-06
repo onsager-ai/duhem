@@ -229,7 +229,7 @@ jobs:
           trap 'kill "$fixture_pid"; wait "$fixture_pid" || true' EXIT
           curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 --retry-max-time 20 http://127.0.0.1:8765/ > /dev/null
           SC="${RUNNER_TEMP}/sidecar"; mkdir -p "$SC"
-          cp crates/duhem-actions/sidecar/{index.mjs,package.json,package-lock.json,jsconfig.json} "$SC"/
+          cp crates/duhem-actions/sidecar/{index.mjs,text-geometry.mjs,package.json,package-lock.json,jsconfig.json} "$SC"/
           export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/autoprovision-browsers"
           test ! -e "$SC/node_modules"
           test ! -e "$PLAYWRIGHT_BROWSERS_PATH"
@@ -242,7 +242,7 @@ jobs:
       - name: Opt-out (DUHEM_NO_BROWSER_INSTALL=1) must fail fast with the hint
         run: |
           SC="${RUNNER_TEMP}/sidecar-optout"; mkdir -p "$SC"
-          cp crates/duhem-actions/sidecar/{index.mjs,package.json,package-lock.json,jsconfig.json} "$SC"/
+          cp crates/duhem-actions/sidecar/{index.mjs,text-geometry.mjs,package.json,package-lock.json,jsconfig.json} "$SC"/
           export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/optout-browsers"
           test ! -e "$SC/node_modules"
           test ! -e "$PLAYWRIGHT_BROWSERS_PATH"

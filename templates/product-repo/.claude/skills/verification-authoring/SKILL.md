@@ -367,6 +367,17 @@ For geometry and computed style, use `ui/extract` with `field: rect`
 px, relative to the element's own document viewport) or `style: <css-property>`
 (the computed string, e.g. `rgb(17, 17, 17)`); assert thresholds in `assertions:`.
 
+Use `field: text_geometry` to verify a label within its container. Assert
+`value.text` against the expected rendered label, `value.line_count` against
+the desired number of lines, and `value.fully_visible == true`. The observation
+includes DOM-ordered fragment rects in the target frame's viewport CSS px.
+It detects rectangular clipping, ellipsis, line clamp and zero opacity.
+Outside supported horizontal rectangular layout, an `unsupported` reason
+accompanies `fully_visible: false`. For alignment between pages, assert both
+are ready before comparing coordinates under matched settings. Use bounded
+`for_each:` with a complete set of independently supplied route pairs, or
+compare equivalent extrema.
+
 Keyboard and focus: `ui/press { key, locator?, timeout? }` takes a Playwright
 key name or `+` chord (`Enter`, `Tab`, `Shift+Tab`, `Control+a`). With a
 `locator` it focuses that element and presses; without one it presses on
@@ -643,6 +654,9 @@ Allowed forms:
 
 - Boolean expression: `$steps.X.outputs.Y == 200`
 - Type check: `type_check: { value: …, is: uuid|string|integer|float|boolean|object|array|null }`
+- Numeric tolerance: `$runtime.within(actual, expected, tolerance)` — the
+  absolute difference may equal the tolerance. Use finite numbers and a
+  nonnegative tolerance. Assertion evidence records all evaluated operands.
 - Pattern match: `$runtime.matches(value, "regex")`
 - Membership: `$runtime.contains(haystack, needle)` — literal substring
   on a string, element membership on an array

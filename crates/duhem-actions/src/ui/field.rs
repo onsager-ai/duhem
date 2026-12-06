@@ -7,6 +7,7 @@ pub enum FieldSource {
     Text,
     /// `getBoundingClientRect()` plus the document scroll offsets.
     Rect,
+    TextGeometry,
     /// `getComputedStyle(el).getPropertyValue(<property>)`.
     Style(String),
 }
@@ -72,6 +73,7 @@ pub fn resolve_field(name: &str) -> Result<FieldSource, String> {
         "checked" | "value" | "disabled" => Ok(FieldSource::Property(name.to_owned())),
         "text" => Ok(FieldSource::Text),
         "rect" => Ok(FieldSource::Rect),
+        "text_geometry" => Ok(FieldSource::TextGeometry),
         "href" | "class" | "id" | "title" | "alt" => Ok(FieldSource::Attribute(name.to_owned())),
         name if name.starts_with("aria-") || name.starts_with("data-") => {
             Ok(FieldSource::Attribute(name.to_owned()))
@@ -89,6 +91,7 @@ impl FieldSource {
             Self::Property(_) => "property",
             Self::Text => "text",
             Self::Rect => "rect",
+            Self::TextGeometry => "text_geometry",
             Self::Style(_) => "style",
         }
     }
@@ -96,7 +99,7 @@ impl FieldSource {
     pub fn name(&self) -> Option<&str> {
         match self {
             Self::Attribute(name) | Self::Property(name) | Self::Style(name) => Some(name),
-            Self::Text | Self::Rect => None,
+            Self::Text | Self::Rect | Self::TextGeometry => None,
         }
     }
 }
@@ -127,9 +130,12 @@ pub fn validate_field_source(uses: &str, with: &serde_yml::Value) -> Result<(), 
             only_source.insert(key, value.clone());
         }
     }
-    serde_yml::from_value::<FieldSource>(serde_yml::Value::Mapping(only_source))
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    let source = serde_yml::from_value::<FieldSource>(serde_yml::Value::Mapping(only_source))
+        .map_err(|error| error.to_string())?;
+    if uses == "ui/assert-element" && source == FieldSource::TextGeometry {
+        return Err("field `text_geometry` is only supported by `ui/extract`".into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

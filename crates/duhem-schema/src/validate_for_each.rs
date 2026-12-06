@@ -40,6 +40,7 @@ pub(crate) fn validate_for_each(
         errs,
     );
     for (criterion_index, criterion) in v.criteria.iter().enumerate() {
+        let start = errs.len();
         let criterion_label = format!("criterion `{}`", criterion.id);
         validate_for_each_list(
             v,
@@ -67,7 +68,10 @@ pub(crate) fn validate_for_each(
             ],
             errs,
         );
+        v.source_map
+            .tag_import_errors(&mut errs[start..], criterion_index, None);
         for (check_index, check) in criterion.checks.iter().enumerate() {
+            let start = errs.len();
             let check_label = format!("criterion `{}` / check `{}`", criterion.id, check.id);
             validate_for_each_list(
                 v,
@@ -115,6 +119,8 @@ pub(crate) fn validate_for_each(
                 ],
                 errs,
             );
+            v.source_map
+                .tag_import_errors(&mut errs[start..], criterion_index, Some(check_index));
         }
     }
 }

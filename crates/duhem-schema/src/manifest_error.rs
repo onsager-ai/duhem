@@ -48,6 +48,8 @@ pub enum LoadError {
     PathEscape { manifest: PathBuf, entry: PathBuf },
     #[error("{manifest}: catalog `{entry}` resolves outside the suite root")]
     CatalogEscaped { manifest: PathBuf, entry: PathBuf },
+    #[error("{path}: {message}")]
+    InvalidCriteriaImport { path: PathBuf, message: String },
     #[error("{manifest}: self-reference cycle on `{entry}`")]
     SelfReference { manifest: PathBuf, entry: PathBuf },
     #[error("{manifest}: glob pattern `{pattern}` is invalid: {source}")]

@@ -135,19 +135,20 @@ pub fn json_schema() -> serde_json::Value {
     // generator's `definitions` and returns a `$ref` to it.
     let vd = generator.subschema_for::<VerificationDefinition>();
     let manifest = generator.subschema_for::<RootManifest>();
+    let fragment = generator.subschema_for::<crate::criteria_imports::CriteriaFragment>();
 
     let root = SchemaObject {
         metadata: Some(Box::new(Metadata {
             title: Some("Duhem Verification Definition / Root Manifest".to_string()),
             description: Some(
                 "A leaf Verification Definition (has `verification:` / `criteria:`) or a root \
-                 manifest (has `manifest_version:` / `verifications:`)."
+                 manifest (has `manifest_version:` / `verifications:`), or a reusable criteria fragment."
                     .to_string(),
             ),
             ..Default::default()
         })),
         subschemas: Some(Box::new(SubschemaValidation {
-            one_of: Some(vec![vd, manifest]),
+            one_of: Some(vec![vd, manifest, fragment]),
             ..Default::default()
         })),
         ..Default::default()
@@ -199,7 +200,7 @@ mod tests {
             "missing $schema header"
         );
 
-        // Definitions for both top-level shapes are present.
+        // Definitions for the authored document shapes are present.
         let defs = obj
             .get("definitions")
             .and_then(|v| v.as_object())
@@ -214,6 +215,9 @@ mod tests {
             "definitions: {:?}",
             defs.keys().collect::<Vec<_>>()
         );
+        let fragment = &defs["CriteriaFragment"];
+        assert_eq!(fragment["additionalProperties"], false);
+        assert_eq!(fragment["properties"]["criteria"]["minItems"], 1);
 
         // The VD definition mirrors `deny_unknown_fields`.
         let vd = defs

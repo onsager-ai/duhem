@@ -7,11 +7,12 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use serde_yml::libyml::error::Mark;
 use serde_yml::libyml::parser::{Event, Parser};
 
-use crate::{Assertion, Expr, Step};
+use crate::{Assertion, CriteriaImportSource, Expr, Step, ValidationError};
 
 /// A one-based source position suitable for editor diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +62,8 @@ pub struct SourceMap {
     nodes: BTreeMap<Vec<SourcePathSegment>, SourceNode>,
     keys: BTreeMap<Vec<SourcePathSegment>, SourceLocation>,
     expanded_step_origins: BTreeMap<(usize, usize, usize), StepSourceOrigin>,
+    imported_criteria: Vec<PathBuf>,
+    criteria_imports: Vec<CriteriaImportSource>,
 }
 
 // Source provenance is not part of a Verification Definition's semantic
@@ -72,7 +75,129 @@ impl PartialEq for SourceMap {
     }
 }
 
+fn criterion_index(path: &[SourcePathSegment]) -> Option<usize> {
+    match path {
+        [
+            SourcePathSegment::Key(key),
+            SourcePathSegment::Index(index),
+            ..,
+        ] if key == "criteria" => Some(*index),
+        _ => None,
+    }
+}
+
+fn shift_criterion(path: &mut [SourcePathSegment], offset: usize) -> bool {
+    if let [
+        SourcePathSegment::Key(key),
+        SourcePathSegment::Index(index),
+        ..,
+    ] = path
+        && key == "criteria"
+    {
+        *index += offset;
+        return true;
+    }
+    false
+}
+
 impl SourceMap {
+    pub(crate) fn append_import(&mut self, fragment: Self, path: PathBuf, count: usize) {
+        let offset = self.imported_criteria.len();
+        self.nodes
+            .extend(fragment.nodes.into_iter().filter_map(|(mut path, node)| {
+                shift_criterion(&mut path, offset).then_some((path, node))
+            }));
+        self.keys.extend(
+            fragment
+                .keys
+                .into_iter()
+                .filter_map(|(mut path, location)| {
+                    shift_criterion(&mut path, offset).then_some((path, location))
+                }),
+        );
+        self.imported_criteria
+            .extend(std::iter::repeat_n(path, count));
+    }
+
+    pub(crate) fn finish_imports(&mut self, authored: Self, imports: Vec<CriteriaImportSource>) {
+        let offset = self.imported_criteria.len();
+        self.nodes
+            .extend(authored.nodes.into_iter().map(|(mut path, node)| {
+                shift_criterion(&mut path, offset);
+                (path, node)
+            }));
+        self.keys
+            .extend(authored.keys.into_iter().map(|(mut path, location)| {
+                shift_criterion(&mut path, offset);
+                (path, location)
+            }));
+        self.criteria_imports = imports;
+    }
+
+    pub(crate) fn criteria_imports(&self) -> &[CriteriaImportSource] {
+        &self.criteria_imports
+    }
+
+    #[doc(hidden)]
+    pub fn imported_criterion_path(&self, criterion: usize) -> Option<&Path> {
+        self.imported_criteria.get(criterion).map(PathBuf::as_path)
+    }
+
+    pub(crate) fn imported_path_for_node(&self, path: &[SourcePathSegment]) -> Option<&Path> {
+        self.imported_criterion_path(criterion_index(path)?)
+    }
+
+    pub(crate) fn id_site(&self, leaf: &Path, criterion: usize, check: Option<usize>) -> String {
+        let path = self.imported_criterion_path(criterion).unwrap_or(leaf);
+        match self.id_location(criterion, check) {
+            Some(at) => format!("{}:{}:{}", path.display(), at.line, at.column),
+            None => path.display().to_string(),
+        }
+    }
+
+    pub(crate) fn id_location(
+        &self,
+        criterion: usize,
+        check: Option<usize>,
+    ) -> Option<SourceLocation> {
+        let path = match check {
+            Some(check) => check_path(criterion, check, "id"),
+            None => vec![
+                SourcePathSegment::key("criteria"),
+                SourcePathSegment::index(criterion),
+                SourcePathSegment::key("id"),
+            ],
+        };
+        self.node_location(&path)
+    }
+
+    pub(crate) fn tag_import_errors(
+        &self,
+        errors: &mut [ValidationError],
+        criterion: usize,
+        check: Option<usize>,
+    ) {
+        if let Some(path) = self.imported_criterion_path(criterion) {
+            let fallback = self.id_location(criterion, check);
+            for error in errors {
+                *error = error.clone().in_criteria_import(path, fallback);
+            }
+        }
+    }
+
+    pub(crate) fn tag_import_node_errors(
+        &self,
+        errors: &mut [ValidationError],
+        path: &[SourcePathSegment],
+    ) {
+        if let Some(file) = self.imported_path_for_node(path) {
+            let fallback = self.node_location(path);
+            for error in errors {
+                *error = error.clone().in_criteria_import(file, fallback);
+            }
+        }
+    }
+
     /// Location of a check step's authored `with:` mapping.
     #[doc(hidden)]
     pub fn check_step_with_location(

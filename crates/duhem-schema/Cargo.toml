@@ -17,6 +17,7 @@ uuid.workspace = true
 chumsky.workspace = true
 glob = "0.3"
 regex.workspace = true
+sha2 = "0.10"
 
 [dev-dependencies]
 tempfile = "3"

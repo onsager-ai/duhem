@@ -554,6 +554,7 @@ pub fn run_started_with_viewport(
         parent_run_id: lineage.parent_run_id,
         origin: lineage.origin,
         definition,
+        definition_provenance: None,
         viewport,
         inconclusive_policy: None,
     }

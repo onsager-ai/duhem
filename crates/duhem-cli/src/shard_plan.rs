@@ -39,8 +39,17 @@ fn leaf_key(path: &Path, root: &Path) -> String {
 /// Hash parsed definitions as loaded, before selection and before machine-local
 /// input resolution. Absolute source paths and runtime inputs are not included.
 pub fn digest(loaded: &Loaded) -> Result<String, serde_json::Error> {
+    fn definition_value(
+        definition: &duhem_schema::VerificationDefinition,
+    ) -> Result<serde_json::Value, serde_json::Error> {
+        let value = serde_json::to_value(definition)?;
+        Ok(match definition.definition_provenance() {
+            Some(provenance) => serde_json::json!({"definition": value, "provenance": provenance}),
+            None => value,
+        })
+    }
     let value = match loaded {
-        Loaded::Leaf { definition, .. } => serde_json::to_value(definition)?,
+        Loaded::Leaf { definition, .. } => definition_value(definition)?,
         Loaded::Manifest {
             manifest,
             manifest_path,
@@ -52,7 +61,7 @@ pub fn digest(loaded: &Loaded) -> Result<String, serde_json::Error> {
             for leaf in leaves {
                 definitions.insert(
                     leaf_key(&leaf.path, root),
-                    serde_json::to_value(&leaf.definition)?,
+                    definition_value(&leaf.definition)?,
                 );
             }
             serde_json::json!({"manifest": manifest, "leaves": definitions})

@@ -24,6 +24,7 @@ pub(crate) fn validate_scopes(
         errors,
     );
     for (ci, criterion) in v.criteria.iter().enumerate() {
+        let start = errors.len();
         validate_scalar(
             v,
             &criterion.session,
@@ -32,6 +33,8 @@ pub(crate) fn validate_scopes(
             outputs_for,
             errors,
         );
+        v.source_map
+            .tag_import_errors(&mut errors[start..], ci, None);
     }
 }
 

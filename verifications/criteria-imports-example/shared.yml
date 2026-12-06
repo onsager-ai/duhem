@@ -1,0 +1,14 @@
+criteria:
+  - id: SH-1
+    description: The app displays the expected title on the bound route.
+    checks:
+      - id: SH-1.1
+        steps:
+          - uses: ui/navigate
+            with: { url: '$runtime.format("{}{}", $inputs.base_url, $inputs.route)' }
+          - id: title
+            uses: ui/extract
+            with: { locator: $pages.app.title, field: text }
+        assertions:
+          - $steps.title.outputs.found == true
+          - $steps.title.outputs.value == $inputs.title

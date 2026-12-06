@@ -12,7 +12,8 @@ pub(crate) fn validate_authored(definition: &VerificationDefinition) -> Vec<Stri
         definition,
         &mut errors,
     );
-    for criterion in &definition.criteria {
+    for (ci, criterion) in definition.criteria.iter().enumerate() {
+        let start = errors.len();
         validate_lifecycle_dispatch(
             &criterion.setup,
             &format!("criterion `{}` setup step", criterion.id),
@@ -45,6 +46,7 @@ pub(crate) fn validate_authored(definition: &VerificationDefinition) -> Vec<Stri
                 &mut errors,
             );
         }
+        tag_import_errors(definition, ci, &mut errors[start..]);
     }
 
     for (name, flow) in &definition.flows {
@@ -52,7 +54,8 @@ pub(crate) fn validate_authored(definition: &VerificationDefinition) -> Vec<Stri
     }
     validate_flow_graph(&definition.flows, &mut errors);
 
-    for criterion in &definition.criteria {
+    for (ci, criterion) in definition.criteria.iter().enumerate() {
+        let start = errors.len();
         for check in &criterion.checks {
             let authored_ids: BTreeSet<&str> = check
                 .steps
@@ -112,10 +115,20 @@ pub(crate) fn validate_authored(definition: &VerificationDefinition) -> Vec<Stri
                 }
             }
         }
+        tag_import_errors(definition, ci, &mut errors[start..]);
     }
 
     errors.extend(crate::session_calls::validate(definition));
     errors
+}
+
+fn tag_import_errors(definition: &VerificationDefinition, ci: usize, errors: &mut [String]) {
+    if let Some(path) = definition.source_map.imported_criterion_path(ci) {
+        let site = definition.source_map.id_site(path, ci, None);
+        for error in errors {
+            *error = format!("{site}: {error}");
+        }
+    }
 }
 
 /// Validate one lifecycle step list — `setup:`/`teardown:` at the

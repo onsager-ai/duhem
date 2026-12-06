@@ -719,6 +719,37 @@ The enclosing suite's provisioning, profiles and verification list are not
 inherited. Ordinary string includes remain relative to the declaring file;
 root entries win over imports, and leaf-local catalog entries win last.
 
+To reuse criteria, add an import to the verification itself:
+
+```yaml
+verification: Product page
+includes:
+  - criteria: .duhem/shared/page.yml
+inputs:
+  route: { type: string }
+  title: { type: string }
+pages:
+  app:
+    title: { testid: page-heading }
+criteria: []
+```
+
+The shared YAML file has just a `criteria:` key containing a nonempty list
+of normal criteria and checks. Bind the fragment's input, locator, and flow
+references in the consuming app. Put app-specific criteria in the same leaf.
+Duhem checks imports in the listed order, then the leaf's own criteria.
+Keep imported criterion and check IDs unique in the composed verification.
+
+Use one explicit local YAML path per import, relative to the enclosing checkout
+root or, outside a checkout, the leaf directory. When using an externally
+maintained pack, stage it from a reviewed, immutable version in product CI.
+Validate and resolve the leaf by path when it defines its own bindings. When
+it relies on an ancestor catalog, validate and resolve the registering
+manifest. Run one leaf with `duhem run --file <leaf>` or the whole suite
+with `duhem run <manifest>`. Resolve output and run evidence list the
+imported paths and their content digests. Diagnostics identify the fragment
+to edit.
+
 ### Secret inputs and acquired credentials
 
 Never commit a credential as an input `default:` or pass it in a

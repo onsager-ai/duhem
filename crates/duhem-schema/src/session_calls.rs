@@ -63,12 +63,22 @@ fn walk(
             {
                 let mut field = site.clone();
                 field.push(S::key("session"));
-                let location = v
-                    .source_map
-                    .node_location(&field)
-                    .map(|loc| format!(" at line {}, column {}", loc.line, loc.column))
-                    .unwrap_or_default();
-                errors.push(format!("call `{call}` session `{name}` must name a declared context in a named-sessions check{location}"));
+                let location = v.source_map.node_location(&field);
+                let message = format!(
+                    "call `{call}` session `{name}` must name a declared context in a named-sessions check"
+                );
+                errors.push(
+                    match (v.source_map.imported_path_for_node(&field), location) {
+                        (Some(file), Some(at)) => {
+                            format!("{}:{}:{}: {message}", file.display(), at.line, at.column)
+                        }
+                        (Some(file), None) => format!("{}: {message}", file.display()),
+                        (None, Some(at)) => {
+                            format!("{message} at line {}, column {}", at.line, at.column)
+                        }
+                        (None, None) => message,
+                    },
+                );
             }
             if let Some(flow) = v.flows.get(call) {
                 walk(

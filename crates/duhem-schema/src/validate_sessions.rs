@@ -16,6 +16,7 @@ pub(crate) fn validate(
     let expanded_ok = crate::flows::validate_and_expand(&mut expanded).is_ok();
     for (ci, criterion) in v.criteria.iter().enumerate() {
         for (ki, check) in criterion.checks.iter().enumerate() {
+            let start = errors.len();
             let path = check_path(ci, ki, "sessions");
             let location = v.source_map.node_location(&path);
             let site = format!("criterion `{}` / check `{}`", criterion.id, check.id);
@@ -87,7 +88,10 @@ pub(crate) fn validate(
                     validate_step(v, step, Some(check), path, &site, errors);
                 }
             }
+            v.source_map
+                .tag_import_errors(&mut errors[start..], ci, Some(ki));
         }
+        let start = errors.len();
         for (field, steps) in [
             ("setup", &criterion.setup),
             ("teardown", &criterion.teardown),
@@ -103,6 +107,8 @@ pub(crate) fn validate(
                 );
             }
         }
+        v.source_map
+            .tag_import_errors(&mut errors[start..], ci, None);
     }
     for (field, steps) in [("setup", &v.setup), ("teardown", &v.teardown)] {
         for (i, step) in steps.iter().enumerate() {

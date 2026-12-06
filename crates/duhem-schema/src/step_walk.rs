@@ -22,6 +22,14 @@ impl StepBlock<'_> {
         format!("{}{separator} step {index}", self.site)
     }
 
+    /// Source fragment when this block was imported.
+    pub fn criteria_import_path<'a>(
+        &self,
+        definition: &'a VerificationDefinition,
+    ) -> Option<&'a std::path::Path> {
+        definition.source_map.imported_path_for_node(&self.path)
+    }
+
     /// Authored location of a step field, when retained by the loader.
     pub fn location(
         &self,

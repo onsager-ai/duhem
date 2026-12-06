@@ -68,6 +68,7 @@ pub(crate) fn validate(definition: &VerificationDefinition) -> Vec<ValidationErr
         .into_iter()
         .filter(|block| !block.nested && tree(block.steps).into_iter().any(is_group))
     {
+        let start = errs.len();
         let mut walker = Walker {
             definition,
             site: &block.site,
@@ -96,6 +97,9 @@ pub(crate) fn validate(definition: &VerificationDefinition) -> Vec<ValidationErr
                     .walk_exprs(|expr| walker.reject_group_refs(&expr.parsed, &assertion_path));
             }
         }
+        definition
+            .source_map
+            .tag_import_node_errors(&mut errs[start..], &block.path);
     }
     errs
 }

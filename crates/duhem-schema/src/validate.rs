@@ -46,6 +46,9 @@ pub fn validate_with_contract_outputs(
     v: &VerificationDefinition,
     outputs_for: &dyn Fn(&str) -> Vec<String>,
 ) -> Result<(), Vec<ValidationError>> {
+    if !v.includes.is_empty() {
+        return Err(vec![ValidationError::UnresolvedCriteriaImports]);
+    }
     // Step groups (#614) are validated on the authored tree, then lowered
     // into the flat sequences every other rule reads, as the loader does.
     let group_errors = crate::step_groups::validate(v);
@@ -302,6 +305,7 @@ fn validate_lowered(
             errs.push(ValidationError::DuplicateCriterionId { id: c.id.clone() });
         }
 
+        let start = errs.len();
         crate::validate_lifecycle::validate_criterion_and_check_lifecycle_hooks(
             v,
             outputs_for,
@@ -311,6 +315,8 @@ fn validate_lowered(
             &mut errs,
         );
 
+        v.source_map
+            .tag_import_errors(&mut errs[start..], criterion_index, None);
         validate_criterion(c, criterion_index, &definition_scope, &mut errs);
     }
 
@@ -467,6 +473,7 @@ fn validate_step_outputs(
     errs: &mut Vec<ValidationError>,
 ) {
     for block in crate::step_walk::step_blocks(v) {
+        let start = errs.len();
         for (index, step) in block.steps.iter().enumerate() {
             let contract_outputs = step.uses.as_deref().map(outputs_for).unwrap_or_default();
             check_secret_paths(
@@ -486,6 +493,8 @@ fn validate_step_outputs(
                 }
             }
         }
+        v.source_map
+            .tag_import_node_errors(&mut errs[start..], &block.path);
     }
 }
 
@@ -604,7 +613,11 @@ fn validate_criterion(
                 id: ch.id.clone(),
             });
         }
+        let start = errs.len();
         validate_check(c, criterion_index, ch, check_index, scope, errs);
+        scope
+            .source_map
+            .tag_import_errors(&mut errs[start..], criterion_index, Some(check_index));
     }
 }
 

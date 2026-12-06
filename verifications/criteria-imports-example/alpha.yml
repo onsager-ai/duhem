@@ -1,0 +1,23 @@
+verification: Alpha product page
+includes:
+  - criteria: verifications/criteria-imports-example/shared.yml
+inputs:
+  base_url: { type: string }
+  route: { type: string, default: /alpha }
+  title: { type: string, default: Alpha dashboard }
+pages:
+  app:
+    title: { testid: alpha-title }
+criteria:
+  - id: ALPHA-1
+    description: Alpha identifies its support channel on the dashboard.
+    checks:
+      - id: ALPHA-1.1
+        steps:
+          - uses: ui/navigate
+            with: { url: '$runtime.format("{}{}", $inputs.base_url, $inputs.route)' }
+          - id: help
+            uses: ui/extract
+            with: { locator: { testid: alpha-support }, field: text }
+        assertions:
+          - $steps.help.outputs.value == "Alpha support"

@@ -391,6 +391,17 @@ pub async fn run_command(args: RunArgs) -> ExitCode {
             );
             return ExitCode::FAILURE;
         }
+        if leaf.definition.has_criteria_imports() {
+            let errors = crate::contract_check::field_errors(&leaf.definition);
+            if !errors.is_empty() {
+                eprintln!(
+                    "{}: action-contract check failed:\n  {}",
+                    leaf.path.display(),
+                    errors.join("\n  ")
+                );
+                return ExitCode::FAILURE;
+            }
+        }
         let (inputs, secrets) = match resolve_leaf_inputs(
             &merged_inputs,
             &env_inputs,

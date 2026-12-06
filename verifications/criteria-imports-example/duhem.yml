@@ -1,0 +1,4 @@
+manifest_version: 1
+verifications:
+  - path: alpha.yml
+  - path: beta.yml

@@ -246,6 +246,9 @@ pub enum EventPayload {
         /// `None`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         definition: Option<String>,
+        /// Sources and digest of a composed definition with criteria imports.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        definition_provenance: Option<duhem_schema::DefinitionProvenance>,
         /// Effective browser viewport for this run. Fixed headless runs
         /// record `{width,height}`; headed/window-tracked runs record an
         /// explicit JSON `null`. Absent only on older/page-free records.
@@ -613,6 +616,7 @@ mod tests {
                 parent_run_id: None,
                 origin: None,
                 definition: None,
+                definition_provenance: None,
                 viewport: None,
                 inconclusive_policy: None,
             },

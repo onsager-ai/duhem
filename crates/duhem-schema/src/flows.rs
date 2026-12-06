@@ -25,9 +25,15 @@ pub(crate) fn validate_and_expand(definition: &mut VerificationDefinition) -> Re
     if !group_errors.is_empty() {
         return Err(group_errors
             .iter()
-            .map(|error| match error.location() {
-                Some(at) => format!("line {}, column {}: {error}", at.line, at.column),
-                None => error.to_string(),
+            .map(|error| match (error.source_path(), error.location()) {
+                (Some(file), Some(at)) => {
+                    format!("{}:{}:{}: {error}", file.display(), at.line, at.column)
+                }
+                (Some(file), None) => format!("{}: {error}", file.display()),
+                (None, at) => match at {
+                    Some(at) => format!("line {}, column {}: {error}", at.line, at.column),
+                    None => error.to_string(),
+                },
             })
             .collect::<Vec<_>>()
             .join("; "));

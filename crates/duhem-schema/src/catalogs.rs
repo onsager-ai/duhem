@@ -20,14 +20,18 @@ struct Catalog {
 
 /// The nearest repository root supplies an anchor, independent of manifests.
 /// Keep this fixed for all imports in one composition, including nested partials.
-fn suite_root(root_manifest: &Path) -> PathBuf {
-    let parent = root_manifest.parent().unwrap_or_else(|| Path::new("."));
+pub(crate) fn suite_root(document: &Path) -> PathBuf {
+    let parent = document
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let parent = canonical_or_self(parent);
     for ancestor in parent.ancestors() {
         if ancestor.join(".git").exists() {
             return ancestor.to_path_buf();
         }
     }
-    parent.to_path_buf()
+    parent
 }
 
 pub(crate) fn merge_catalog(

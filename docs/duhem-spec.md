@@ -1564,6 +1564,39 @@ The root manifest is canonical: Duhem auto-discovers `duhem.yml` (or `.duhem.yml
 
 If no root manifest is present, Duhem still works on individual Verification Definition files passed directly.
 
+#### Import shared criteria into a verification
+
+A Verification Definition can add `includes: [{ criteria: .duhem/shared/page.yml }]`.
+Keep the leaf's `verification:` and `criteria:` keys. Use `criteria: []`
+when the imports provide every criterion. Each fragment has exactly one
+top-level key, `criteria:`, with a nonempty list of ordinary criteria and checks.
+Duhem appends the criteria from each fragment in include order, followed by the
+leaf's own criteria. Criterion IDs must be unique. Any check ID supplied by a
+fragment must be unique across the composed definition.
+
+Each path names one local `.yml` or `.yaml` file. The nearest enclosing checkout
+root anchors all paths. Outside a checkout the leaf's directory is the anchor,
+including when a manifest registers that leaf. Absolute paths, `..`, URLs,
+glob patterns, symlinks outside the anchor, repeated targets and nested imports
+are rejected. When a pack comes from another repository, stage it locally from
+an immutable, reviewed source before invoking Duhem.
+
+The importing leaf supplies typed `inputs:`, named `pages:` and `flows:`,
+and any provisioning and lifecycle hooks. Supply input values through the
+usual defaults, `--inputs`, or a manifest profile. Validate and resolve a
+self-contained leaf by path. When a binding comes from an ancestor catalog,
+validate and resolve the manifest that registers the leaf. A direct
+`duhem run --file <leaf>` follows the usual ancestor-catalog rules.
+Selection and results use the importing leaf's identity.
+
+Resolve output and the recorded run header include `definition_provenance`,
+with `criteria_imports` (anchor-relative paths and SHA-256s in include order)
+and `definition_digest` (SHA-256 of the composed definition and source list
+before runtime input values are applied). Changing a fragment's bytes changes
+its digest even if the effective YAML values stay the same. Fragment errors
+point to the fragment and, when available, the authored line and column.
+See the [two-app example](../verifications/criteria-imports-example/README.md).
+
 ### 10.5 Action types
 
 Verification Definitions invoke pre-defined action types via `uses:`. Each action defines a typed `with:` schema (its internal `With` struct) and named outputs; the dispatch boundary itself is untyped YAML that the action downcasts inside `invoke`. The v1 catalog is **closed** (`crates/duhem-actions`); catalog-aware validation rejects a `uses:` that names an unregistered action before execution, and the runtime still records it as an inconclusive missing observation if reached without pre-flight validation. Reusable flow invocations use the separate `call:` key (§10.4) and are expanded before dispatch, so they do not widen this catalog.

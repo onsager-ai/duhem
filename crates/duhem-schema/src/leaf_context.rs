@@ -75,24 +75,22 @@ pub(crate) fn resolve_leaf_through_root_manifest(
             Ok(Some(manifest_path))
         }
         Err(LoadError::ManifestNotFound { .. }) => {
-            let (flows, pages) = unresolved_leaf_references(def);
-            if flows.is_empty() && pages.is_empty() {
-                // Genuinely self-contained (spec requirement: a leaf
-                // with no manifest-only references still runs
-                // unchanged) — expand against its own local catalog,
-                // today's behavior.
-                crate::flows::validate_and_expand(def).map_err(|message| {
-                    LoadError::InvalidFlows {
+            // With imports, the authored validators can point directly
+            // to unresolved calls and page locators in their fragments.
+            if !def.has_criteria_imports() {
+                let (flows, pages) = unresolved_leaf_references(def);
+                if !flows.is_empty() || !pages.is_empty() {
+                    return Err(LoadError::UnresolvedWithoutRootManifest {
                         path: leaf_path.to_path_buf(),
-                        message,
-                    }
-                })?;
-                return Ok(None);
+                        detail: describe_unresolved_refs(&flows, &pages, start),
+                    });
+                }
             }
-            Err(LoadError::UnresolvedWithoutRootManifest {
+            crate::flows::validate_and_expand(def).map_err(|message| LoadError::InvalidFlows {
                 path: leaf_path.to_path_buf(),
-                detail: describe_unresolved_refs(&flows, &pages, start),
-            })
+                message,
+            })?;
+            Ok(None)
         }
         Err(e) => Err(e),
     }

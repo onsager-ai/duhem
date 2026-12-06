@@ -331,10 +331,12 @@ impl Engine {
         );
         if let EventPayload::RunStarted {
             inconclusive_policy,
+            definition_provenance,
             ..
         } = &mut started
         {
             *inconclusive_policy = Some(self.inconclusive_policy);
+            *definition_provenance = def.definition_provenance();
         }
         writer.append(started).await?;
 

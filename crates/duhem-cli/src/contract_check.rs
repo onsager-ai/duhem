@@ -26,7 +26,14 @@ pub(crate) fn field_errors(def: &VerificationDefinition) -> Vec<String> {
     let mut errs = Vec::new();
     for block in duhem_schema::step_walk::step_blocks(def) {
         for (index, step) in block.steps.iter().enumerate() {
-            let site = block.step_site(index);
+            let mut site = block.step_site(index);
+            if let Some(file) = block.criteria_import_path(def) {
+                let source = block
+                    .location(def, index, "uses")
+                    .map(|at| format!("{}:{}:{}", file.display(), at.line, at.column))
+                    .unwrap_or_else(|| file.display().to_string());
+                site = format!("{source}: {site}");
+            }
             check_step(step, &site, &mut errs);
             if step.uses.as_deref() == Some("api/poll")
                 && let serde_yml::Value::Mapping(with) = &step.with
@@ -38,8 +45,7 @@ pub(crate) fn field_errors(def: &VerificationDefinition) -> Vec<String> {
                     .map(|at| format!(" at {}:{}", at.line, at.column))
                     .unwrap_or_default();
                 errs.push(format!(
-                    "{}{location}: `api/poll` field `until` must be a mapping with fields `status`, `path`, `equals`, `matches`, `exists`, or `gte`",
-                    block.step_site(index)
+                    "{site}{location}: `api/poll` field `until` must be a mapping with fields `status`, `path`, `equals`, `matches`, `exists`, or `gte`"
                 ));
             }
             let location = block
@@ -49,9 +55,15 @@ pub(crate) fn field_errors(def: &VerificationDefinition) -> Vec<String> {
             check_field_source(step, &site, &location, &mut errs);
         }
     }
-    for c in &def.criteria {
+    for (ci, c) in def.criteria.iter().enumerate() {
         for ch in &c.checks {
+            let start = errs.len();
             check_judgment(c, ch, &mut errs);
+            if let Some(file) = def.source_map.imported_criterion_path(ci) {
+                for error in &mut errs[start..] {
+                    *error = format!("{}: {error}", file.display());
+                }
+            }
         }
     }
     errs

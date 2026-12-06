@@ -70,6 +70,7 @@ composition.
 | 16 | [`check-conditions-example`](check-conditions-example/) | Value-based `if:` on check steps — a true condition runs the step, a false one gates it and the gated judging step is counted in the report | SQLite in memory (`db/query`, `db/observe`) | #440 |
 | 17 | [`flow-cleanup-example`](flow-cleanup-example/) | A flow's `cleanup:` half — registered when a check calls the flow and run LIFO when the check ends, so a temporary resource is removed without the caller remembering | local process (`cli/invoke`) | #615 |
 | 18 | [`step-groups-example`](step-groups-example/) | Group steps with `steps:` — one label, one entry-time `if:` and one shared failure gate | local process (`cli/invoke`) | #614 |
+| 19 | [`criteria-imports-example`](criteria-imports-example/) | Import shared criteria and bind each app's route, locator, and expected title | browser + local HTTP server | #746 |
 
 The CLI self-verification suite also carries the leaf-scoped cleanup
 worked example at

@@ -1,0 +1,11 @@
+verification: Beta product page
+includes:
+  - criteria: verifications/criteria-imports-example/shared.yml
+inputs:
+  base_url: { type: string }
+  route: { type: string, default: /beta }
+  title: { type: string, default: Beta workspace }
+pages:
+  app:
+    title: { testid: beta-heading }
+criteria: []

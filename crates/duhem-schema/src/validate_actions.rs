@@ -22,9 +22,16 @@ pub(crate) fn unknown_actions(
                 SourcePathSegment::index(index),
                 SourcePathSegment::key("uses"),
             ]);
-            errors.push(ValidationError::UnknownAction {
+            let location = definition.source_map.scalar_location(&path, uses);
+            let error = ValidationError::UnknownAction {
                 uses: uses.to_string(),
-                location: definition.source_map.scalar_location(&path, uses),
+                location,
+            };
+            errors.push(match definition.source_map.imported_path_for_node(&path) {
+                Some(file) => {
+                    error.in_criteria_import(file, definition.source_map.node_location(&block.path))
+                }
+                None => error,
             });
         }
     }

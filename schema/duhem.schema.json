@@ -91,6 +91,36 @@
       ],
       "type": "string"
     },
+    "CriteriaFragment": {
+      "additionalProperties": false,
+      "description": "A file of reusable criteria and checks, bound by the importing definition.",
+      "properties": {
+        "criteria": {
+          "items": {
+            "$ref": "#/definitions/Criterion"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "criteria"
+      ],
+      "type": "object"
+    },
+    "CriteriaInclude": {
+      "additionalProperties": false,
+      "description": "An explicit YAML path relative to the checkout root (or leaf directory).",
+      "properties": {
+        "criteria": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "criteria"
+      ],
+      "type": "object"
+    },
     "Criterion": {
       "additionalProperties": false,
       "properties": {
@@ -902,7 +932,7 @@
       "additionalProperties": false,
       "properties": {
         "criteria": {
-          "description": "At least one criterion is required (enforced by the validator, not the type system, so we can produce a friendly error).",
+          "description": "At least one effective criterion is required. Imports may supply all of them.",
           "items": {
             "$ref": "#/definitions/Criterion"
           },
@@ -914,6 +944,13 @@
           },
           "description": "Leaf-local reusable flows. When loaded through a manifest these overlay the composed manifest catalog by flow name.",
           "type": "object"
+        },
+        "includes": {
+          "description": "Local criteria fragments, composed in order before authored criteria.",
+          "items": {
+            "$ref": "#/definitions/CriteriaInclude"
+          },
+          "type": "array"
         },
         "inputs": {
           "additionalProperties": {
@@ -1025,13 +1062,16 @@
       "type": "object"
     }
   },
-  "description": "A leaf Verification Definition (has `verification:` / `criteria:`) or a root manifest (has `manifest_version:` / `verifications:`).",
+  "description": "A leaf Verification Definition (has `verification:` / `criteria:`) or a root manifest (has `manifest_version:` / `verifications:`), or a reusable criteria fragment.",
   "oneOf": [
     {
       "$ref": "#/definitions/VerificationDefinition"
     },
     {
       "$ref": "#/definitions/RootManifest"
+    },
+    {
+      "$ref": "#/definitions/CriteriaFragment"
     }
   ],
   "title": "Duhem Verification Definition / Root Manifest"

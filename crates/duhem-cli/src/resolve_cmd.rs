@@ -68,6 +68,8 @@ struct ResolvedVerification {
     errors: Vec<ResolveError>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provenance: Option<BTreeMap<String, ValueProvenance>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    definition_provenance: Option<duhem_schema::DefinitionProvenance>,
 }
 
 pub(crate) fn run(args: ResolveArgs) -> ExitCode {
@@ -220,21 +222,37 @@ fn resolve_leaf(
     include_provenance: bool,
 ) -> ResolvedVerification {
     let mut errors = Vec::new();
+    let definition_provenance = leaf.definition.definition_provenance();
     let candidate_secrets =
         candidate_secret_registry(&leaf.definition, manifest_inputs, merged, profile_values);
     if let Err(validation) =
         validate_with_action_catalog(&leaf.definition, &crate::contract_check::catalog_outputs)
     {
         errors.extend(validation.into_iter().map(|error| {
+            let file = error
+                .source_path()
+                .map(|path| format!("{}:", path.display()))
+                .unwrap_or_default();
             let message = match error.location() {
-                Some(location) => format!("{}:{}: {error}", location.line, location.column),
-                None => error.to_string(),
+                Some(location) => format!("{file}{}:{}: {error}", location.line, location.column),
+                None => format!("{file}{error}"),
             };
             ResolveError {
                 stage: "validation",
                 message,
             }
         }));
+    }
+
+    if leaf.definition.has_criteria_imports() {
+        errors.extend(
+            crate::contract_check::field_errors(&leaf.definition)
+                .into_iter()
+                .map(|message| ResolveError {
+                    stage: "validation",
+                    message,
+                }),
+        );
     }
 
     let (resolved_inputs, mut secrets) =
@@ -345,6 +363,7 @@ fn resolve_leaf(
         worst_case_step_counts,
         errors,
         provenance: include_provenance.then_some(provenance),
+        definition_provenance,
     }
 }
 

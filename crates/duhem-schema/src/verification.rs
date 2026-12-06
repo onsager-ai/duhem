@@ -163,8 +163,11 @@ pub struct VerificationDefinition {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub teardown: Vec<Step>,
 
-    /// At least one criterion is required (enforced by the validator,
-    /// not the type system, so we can produce a friendly error).
+    /// Local criteria fragments, composed in order before authored criteria.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub includes: Vec<crate::CriteriaInclude>,
+
+    /// At least one effective criterion is required. Imports may supply all of them.
     pub criteria: Vec<Criterion>,
 }
 
@@ -376,6 +379,7 @@ criteria:
             session: None,
             max_sessions: None,
             source_map: SourceMap::default(),
+            includes: Vec::new(),
             verification: "x".into(),
             spec_ref: None,
             metadata: BTreeMap::new(),

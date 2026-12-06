@@ -492,10 +492,13 @@ fn classify_yaml(path: &Path, src: &str) -> Result<Shape, LoadError> {
 }
 
 fn load_leaf_authored(path: &Path, src: &str) -> Result<VerificationDefinition, LoadError> {
-    VerificationDefinition::from_yaml_str(src).map_err(|e| LoadError::Yaml {
-        path: path.to_path_buf(),
-        source: e,
-    })
+    let mut definition =
+        VerificationDefinition::from_yaml_str(src).map_err(|e| LoadError::Yaml {
+            path: path.to_path_buf(),
+            source: e,
+        })?;
+    crate::criteria_imports::compose(path, &mut definition)?;
+    Ok(definition)
 }
 
 fn load_leaf(path: &Path, src: &str) -> Result<VerificationDefinition, LoadError> {

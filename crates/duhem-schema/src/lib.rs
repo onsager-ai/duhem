@@ -8,6 +8,7 @@
 
 pub mod assertion;
 mod catalogs;
+mod criteria_imports;
 pub mod criterion;
 pub mod expr;
 mod flows;
@@ -48,6 +49,7 @@ pub mod verification;
 mod viewport;
 
 pub use assertion::{Assertion, TypeCheckKind};
+pub use criteria_imports::{CriteriaImportSource, CriteriaInclude, DefinitionProvenance};
 pub use criterion::{Check, Criterion, StepCountError};
 pub use expr::{
     BinOp, Expr, ExprStr, Literal, ParseError, Path, PathRoot, RuntimeHelper, RuntimeHelperArity,

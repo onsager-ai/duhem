@@ -46,7 +46,8 @@ pub(crate) fn validate(definition: &VerificationDefinition, errs: &mut Vec<Valid
     let leaf = setup_ids(&definition.setup);
     check(&definition.setup, "leaf setup", &leaf, false, errs);
     check(&definition.teardown, "leaf teardown", &leaf, false, errs);
-    for criterion in &definition.criteria {
+    for (ci, criterion) in definition.criteria.iter().enumerate() {
+        let start = errs.len();
         let mut outer = leaf.clone();
         outer.extend(setup_ids(&criterion.setup));
         check(
@@ -63,11 +64,18 @@ pub(crate) fn validate(definition: &VerificationDefinition, errs: &mut Vec<Valid
             false,
             errs,
         );
-        for ch in &criterion.checks {
+        definition
+            .source_map
+            .tag_import_errors(&mut errs[start..], ci, None);
+        for (hi, ch) in criterion.checks.iter().enumerate() {
+            let start = errs.len();
             let site = format!("check `{}`", ch.id);
             for steps in [&ch.setup, &ch.steps, &ch.teardown] {
                 check(steps, &site, &outer, true, errs);
             }
+            definition
+                .source_map
+                .tag_import_errors(&mut errs[start..], ci, Some(hi));
         }
     }
 }

@@ -9,6 +9,7 @@ build = "build.rs"
 
 [dependencies]
 duhem-judge = { path = "../duhem-judge" }
+duhem-schema = { path = "../duhem-schema" }
 duhem-summary = { path = "../duhem-summary" }
 serde.workspace = true
 serde_json.workspace = true

@@ -40,6 +40,16 @@ impl std::fmt::Display for RefSite {
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ValidationError {
+    #[error("criteria imports require loading the Verification Definition from a file")]
+    UnresolvedCriteriaImports,
+
+    #[error("{error}")]
+    InCriteriaImport {
+        path: std::path::PathBuf,
+        location: Option<SourceLocation>,
+        error: Box<ValidationError>,
+    },
+
     #[error("{message}")]
     InvalidNative { message: String },
 
@@ -420,10 +430,32 @@ pub enum ValidationError {
 }
 
 impl ValidationError {
+    pub(crate) fn in_criteria_import(
+        self,
+        path: &std::path::Path,
+        fallback: Option<SourceLocation>,
+    ) -> Self {
+        let location = self.location().or(fallback);
+        Self::InCriteriaImport {
+            path: path.to_path_buf(),
+            location,
+            error: Box::new(self),
+        }
+    }
+
+    /// Source file for a diagnostic authored in a criteria import.
+    pub fn source_path(&self) -> Option<&std::path::Path> {
+        match self {
+            Self::InCriteriaImport { path, .. } => Some(path),
+            _ => None,
+        }
+    }
+
     /// Exact source position of the offending scalar, when proven.
     pub fn location(&self) -> Option<SourceLocation> {
         match self {
-            Self::InvalidWithExpression { location, .. }
+            Self::InCriteriaImport { location, .. }
+            | Self::InvalidWithExpression { location, .. }
             | Self::UnresolvedStepRef { location, .. }
             | Self::UnresolvedStepOutput { location, .. }
             | Self::UnresolvedInputRef { location, .. }

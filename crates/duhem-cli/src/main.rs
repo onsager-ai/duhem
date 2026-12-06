@@ -311,6 +311,12 @@ enum Cmd {
         /// always follow the real window.
         #[arg(long = "viewport", value_name = "WIDTHxHEIGHT")]
         viewport: Option<duhem_schema::Viewport>,
+        /// Browser engine for UI checks (chromium or webkit). WebKit requires headless mode.
+        #[arg(long, default_value = "chromium")]
+        browser_engine: duhem_actions::browser::BrowserEngine,
+        /// Exact Playwright device name, such as "iPhone 13". Requires headless mode.
+        #[arg(long)]
+        browser_device: Option<String>,
     },
     /// Run the Duhem server to browse and collect run evidence.
     ///
@@ -465,6 +471,8 @@ fn main() -> ExitCode {
             capture,
             capture_video,
             viewport,
+            browser_engine,
+            browser_device,
         }) => {
             if let Err(e) = env_file::source_for_run(
                 path.as_deref(),
@@ -532,6 +540,8 @@ fn main() -> ExitCode {
                 capture,
                 capture_video,
                 viewport,
+                browser_engine,
+                browser_device,
             }))
         }
     }
@@ -629,19 +639,46 @@ mod tests {
         .unwrap();
         assert_eq!(
             crate::run_cmd::resolve_viewport(viewport, manifest.defaults.as_ref()),
-            duhem_schema::Viewport {
+            Some(duhem_schema::Viewport {
                 width: 1600,
                 height: 1000
-            }
+            })
         );
     }
 
     #[test]
-    fn viewport_defaults_to_historical_1280_by_720() {
-        assert_eq!(
-            crate::run_cmd::resolve_viewport(None, None),
-            duhem_schema::Viewport::default()
+    fn omitting_viewport_preserves_the_browser_default() {
+        assert_eq!(crate::run_cmd::resolve_viewport(None, None), None);
+    }
+
+    #[test]
+    fn engine_and_device_flags_parse_on_their_public_commands() {
+        use duhem_actions::browser::BrowserEngine;
+
+        let parsed = Cli::try_parse_from([
+            "duhem",
+            "run",
+            "v.yml",
+            "--browser-engine",
+            "webkit",
+            "--browser-device",
+            "iPhone 13",
+        ])
+        .unwrap();
+        let Some(Cmd::Run {
+            browser_engine,
+            browser_device,
+            ..
+        }) = parsed.cmd
+        else {
+            panic!("expected run command");
+        };
+        assert_eq!(browser_engine, BrowserEngine::Webkit);
+        assert_eq!(browser_device.as_deref(), Some("iPhone 13"));
+        assert!(
+            Cli::try_parse_from(["duhem", "run", "v.yml", "--browser-engine", "firefox"]).is_err()
         );
+        assert!(Cli::try_parse_from(["duhem", "browser", "install", "--engine", "webkit"]).is_ok());
     }
 
     #[test]

@@ -331,10 +331,15 @@ impl Engine {
         );
         if let EventPayload::RunStarted {
             inconclusive_policy,
+            browser,
             ..
         } = &mut started
         {
             *inconclusive_policy = Some(self.inconclusive_policy);
+            *browser = self
+                .browser
+                .as_ref()
+                .map(|browser| browser.settings().clone());
         }
         writer.append(started).await?;
 

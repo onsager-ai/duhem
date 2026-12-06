@@ -6,16 +6,10 @@ impl RunBrowser {
         &self,
         storage_state: Option<&serde_json::Value>,
     ) -> Result<CheckBrowser, ActionError> {
-        let viewport = self.viewport.map_or(
-            serde_json::Value::Null,
-            |v| json!({ "width": v.width, "height": v.height }),
-        );
-        let params = match storage_state {
-            Some(state) => {
-                json!({ "recordVideo": self.record_video, "storageState": state, "viewport": viewport })
-            }
-            None => json!({ "recordVideo": self.record_video, "viewport": viewport }),
-        };
+        let mut params = json!({ "recordVideo": self.record_video });
+        if let Some(state) = storage_state {
+            params["storageState"] = state.clone();
+        }
         let ctx = self
             .conn
             .request("newContext", params)

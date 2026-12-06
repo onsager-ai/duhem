@@ -93,13 +93,20 @@ Ambient variables are reserved for **operational knobs**: settings that change
 how Duhem executes without changing what a check claims. The closed browser
 execution set is:
 
-- `DUHEM_HEADED=1|true` — show the browser;
+- `DUHEM_HEADED=1|true` — show Chromium without a device descriptor;
 - `DUHEM_SLOW_MO=<milliseconds>` — delay Playwright operations for observation;
 - `DUHEM_NODE=<command>` — select the Node executable;
 - `DUHEM_SIDECAR_DIR=<path>` — select the Playwright sidecar;
 - `DUHEM_NO_BROWSER_INSTALL=1|true` — suppress automatic browser installation;
 - `DUHEM_BROWSER_EXECUTABLE=<path>`, `DUHEM_BROWSER_CHANNEL=<name>`, and
-  `DUHEM_BROWSER_ARGS="..."` — select/configure the browser process.
+  `DUHEM_BROWSER_ARGS="..."` — select/configure the Chromium process.
+
+Chromium is the default. To use the bundled Playwright WebKit build, run
+`duhem browser install --engine webkit --with-deps` on a CI image and pass
+`--browser-engine webkit` to `duhem run`. Add `--browser-device "iPhone 13"`
+to use that headless Playwright device descriptor. The
+[bottom-bar example](../verifications/safe-area-example/README.md) shows
+native CSS inset readback and a synthetic layout check.
 
 Timeouts, base URLs, credentials, and other **semantic parameters** change
 what is verified, so Duhem never reads ambient variables as global overrides

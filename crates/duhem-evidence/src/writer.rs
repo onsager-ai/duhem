@@ -555,6 +555,7 @@ pub fn run_started_with_viewport(
         origin: lineage.origin,
         definition,
         viewport,
+        browser: None,
         inconclusive_policy: None,
     }
 }

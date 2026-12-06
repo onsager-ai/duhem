@@ -1,4 +1,4 @@
-//! `duhem browser install` — provision the Playwright sidecar + Chromium.
+//! `duhem browser install` — provision the Playwright sidecar and engine.
 //!
 //! `ui/*` checks drive a Node Playwright sidecar. The `duhem` binary
 //! embeds the sidecar *source* (rust-embed, `duhem-actions::browser`), but
@@ -19,7 +19,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Subcommand};
 
-use duhem_actions::browser::{check_node, materialize_sidecar, sidecar_dir};
+use duhem_actions::browser::{BrowserEngine, check_node, materialize_sidecar, sidecar_dir};
 use duhem_actions::browser_provision::{
     HOST_PLATFORM_OVERRIDE_ENV, HOST_PLATFORM_OVERRIDE_VALUE, InstallPolicy, InstallProgress,
     install_browser,
@@ -34,10 +34,13 @@ pub struct BrowserOpts {
 
 #[derive(Debug, Subcommand)]
 pub enum BrowserCmd {
-    /// Install the Playwright sidecar dependencies + Chromium so `ui/*`
+    /// Install the Playwright sidecar dependencies and browser so `ui/*`
     /// checks can run. Idempotent; safe to re-run.
     Install {
-        /// Also install the OS libraries Chromium needs
+        /// Browser engine to install (chromium or webkit).
+        #[arg(long, default_value = "chromium")]
+        engine: BrowserEngine,
+        /// Also install the OS libraries the engine needs
         /// (`playwright install --with-deps`; may prompt for sudo).
         /// Use in CI images.
         #[arg(long = "with-deps", default_value_t = false)]
@@ -47,11 +50,11 @@ pub enum BrowserCmd {
 
 pub async fn run(opts: &BrowserOpts) -> ExitCode {
     match &opts.cmd {
-        BrowserCmd::Install { with_deps } => install(*with_deps).await,
+        BrowserCmd::Install { engine, with_deps } => install(*engine, *with_deps).await,
     }
 }
 
-async fn install(with_deps: bool) -> ExitCode {
+async fn install(engine: BrowserEngine, with_deps: bool) -> ExitCode {
     let dir = match sidecar_dir_for_install() {
         Ok(d) => d,
         Err(e) => {
@@ -67,6 +70,7 @@ async fn install(with_deps: bool) -> ExitCode {
     }
 
     let policy = InstallPolicy {
+        engine,
         with_deps,
         // Unlike auto-provision, always reinstall — this command is the
         // "make it work" hammer and documents itself as "idempotent;
@@ -111,10 +115,12 @@ impl InstallProgress for CliProgress {
         eprintln!("  npm ci failed; retrying with npm install…");
     }
 
-    fn chromium_start(&self, with_deps: bool) {
+    fn browser_start(&self, engine: BrowserEngine, with_deps: bool) {
         println!(
-            "→ installing Chromium (npx playwright install{})…",
-            if with_deps { " --with-deps" } else { "" }
+            "→ installing {} (npx playwright install{} {})…",
+            engine.as_str(),
+            if with_deps { " --with-deps" } else { "" },
+            engine.as_str(),
         );
     }
 

@@ -1,4 +1,4 @@
-# Executed against a local HTTP fixture by runtime tests/safe_area_smoke.rs.
+# Spec #748. Executed against a local HTTP fixture by runtime tests/safe_area_smoke.rs.
 verification: The bottom bar preserves inset and control spacing
 inputs:
   url: { type: string }

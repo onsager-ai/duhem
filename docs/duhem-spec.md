@@ -1655,19 +1655,30 @@ sets `truncated` and makes `complete` false. Registered secrets are masked.
 used by `field: text`. `fragments` are the uncut
 `{x, y, width, height}` rects of non-whitespace DOM text ranges, in DOM order
 and in CSS px relative to the target's own document viewport. A range may
-produce multiple rects. Rects on the same horizontal line contribute one
-to `line_count`, including across mixed inline descendants.
+produce multiple rects. `line_count` groups overlapping vertical text bands,
+including across mixed inline descendants, and uses an explicit line-height
+to trim bands that extend beyond it. Layouts with overlapping line bands or
+disjoint text bands on the same line cannot always be distinguished.
 
 `fully_visible` requires a nonempty observation. It checks text ranges against
 the target document viewport and rectangular ancestor clipping, including
-overflow, ellipsis and line clamp. Empty content and text suppressed by
-visibility, display or zero opacity cannot establish visibility.
+overflow and ellipsis. Fixed and absolute text follows its containing block
+when applying ancestor overflow clips. Overflow above a containing block
+established by CSS containment or effects such as `will-change: transform`
+can differ across browsers. The measurement reports unsupported when this
+overflow could clip the text. Line-clamp detection uses the clipped box
+height. An explicit height that leaves room for text beyond the clamp can
+make hidden text appear visible to this measurement. Empty content and text
+suppressed by visibility, display or zero opacity cannot establish visibility.
 The measurement covers horizontal rectangular HTML layout. When geometry
 falls outside that contract (for example, rotated text or rounded clipping),
-the value includes an `unsupported` reason and `fully_visible: false`. The
-observation does not measure overlapping elements, contrast, glyph shapes,
-generated text or the accessibility tree. A framed result describes the
-frame's viewport, independent of where the frame is placed in its parent.
+the value includes an `unsupported` reason and `fully_visible: false`.
+Targets inside a shadow tree are unsupported. The measurement walks
+light-DOM text and cannot discover the contents of a closed shadow root
+from its host. The observation does not measure overlapping elements,
+contrast, glyph shapes, generated text or the accessibility tree. A framed
+result describes the frame's viewport, independent of where the frame is
+placed in its parent.
 
 For route alignment, use independently obtained route pairs in a bounded,
 depth-one `for_each:`. Navigate and assert readiness for both pages in the

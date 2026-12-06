@@ -72,6 +72,8 @@ async fn worked_vd_checks_both_themes_and_rejects_independent_layout_controls() 
 
     for (route, inset, gap, content, theme, failing_output) in [
         ("control", 0, 4, 8, "light", None),
+        ("control", 0, 4, 8, "dark", None),
+        ("control", 34, 38, 42, "light", None),
         ("control", 34, 38, 42, "dark", None),
         (
             "too-low",

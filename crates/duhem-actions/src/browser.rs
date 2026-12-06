@@ -63,6 +63,7 @@ use crate::error::ActionError;
 #[derive(RustEmbed)]
 #[folder = "sidecar/"]
 #[exclude = "node_modules/**"]
+#[exclude = "tests/**"]
 #[exclude = ".gitignore"]
 struct SidecarAssets;
 

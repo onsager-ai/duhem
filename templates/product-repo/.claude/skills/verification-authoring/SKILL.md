@@ -367,6 +367,17 @@ For geometry and computed style, use `ui/extract` with `field: rect`
 px, relative to the element's own document viewport) or `style: <css-property>`
 (the computed string, e.g. `rgb(17, 17, 17)`); assert thresholds in `assertions:`.
 
+Use `field: text_geometry` to verify a label within its container. Assert
+`value.text` against the expected rendered label, `value.line_count` against
+the desired number of lines, and `value.fully_visible == true`. The observation
+includes DOM-ordered fragment rects in the target frame's viewport CSS px.
+It detects rectangular clipping, ellipsis, line clamp and zero opacity.
+Outside supported horizontal rectangular layout, an `unsupported` reason
+accompanies `fully_visible: false`. For alignment between pages, assert both
+are ready before comparing coordinates under matched settings. Use bounded
+`for_each:` with a complete set of independently supplied route pairs, or
+compare equivalent extrema.
+
 Keyboard and focus: `ui/press { key, locator?, timeout? }` takes a Playwright
 key name or `+` chord (`Enter`, `Tab`, `Shift+Tab`, `Control+a`). With a
 `locator` it focuses that element and presses; without one it presses on
@@ -643,6 +654,9 @@ Allowed forms:
 
 - Boolean expression: `$steps.X.outputs.Y == 200`
 - Type check: `type_check: { value: …, is: uuid|string|integer|float|boolean|object|array|null }`
+- Numeric tolerance: `$runtime.within(actual, expected, tolerance)` — the
+  absolute difference may equal the tolerance. Use finite numbers and a
+  nonnegative tolerance. Assertion evidence records all evaluated operands.
 - Pattern match: `$runtime.matches(value, "regex")`
 - Membership: `$runtime.contains(haystack, needle)` — literal substring
   on a string, element membership on an array
@@ -848,6 +862,29 @@ and `prefers-color-scheme` media queries), not echoed from `with:`. Assert the
 effect with `ui/assert-element` on media-query-dependent elements. Chromium
 reports `no-preference` as `light`. In headed runs the window sizes the page
 and `viewport` is best effort, so rely on the read-back output.
+
+## WebKit and CSS safe areas
+
+Install the pinned browser with `duhem browser install --engine webkit`.
+For an iPhone-sized context use `duhem run --browser-engine webkit
+--browser-device "iPhone 13" …`. The device name must match a descriptor in
+the bundled Playwright catalog for the selected engine. Device runs require
+headless mode. An explicit `--viewport` or manifest `defaults.viewport`
+overrides the descriptor viewport. The trace records the engine, version,
+descriptor and initial context settings.
+
+`ui/measure-safe-area` reports the browser's native `env(safe-area-inset-*)`
+CSS values in `native`. Check `native.supported` before using the values.
+Supported browsers can report zero. Use at most 16 named `samples` to read
+`rect`, `padding_bottom` or `text_geometry` for unique top-level locators.
+Compare each `bottom_clearance` to an independent expectation. For text,
+read `value.fully_visible` and the per-fragment clearances as well.
+
+For an injected inset, use a unique top-level `scope`, an existing app CSS
+hook `property` and a numeric `px` from 0 to 256. The hook is restored after
+sampling. Assert over both `override.computed_px` and the measured layout.
+This verifies the app's response to a synthetic CSS value. Device behavior
+requires evidence from that device.
 
 ## Worked example template
 

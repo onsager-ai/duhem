@@ -1,0 +1,5 @@
+url: http://127.0.0.1:8765
+inset: 34
+control_gap: 38
+content_gap: 42
+theme: dark

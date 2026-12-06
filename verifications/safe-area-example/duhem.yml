@@ -1,0 +1,55 @@
+# Spec #748. Executed against a local HTTP fixture by runtime tests/safe_area_smoke.rs.
+verification: The bottom bar preserves inset and control spacing
+inputs:
+  url: { type: string }
+  inset: { type: integer }
+  control_gap: { type: integer }
+  content_gap: { type: integer }
+  theme: { type: string, default: dark }
+criteria:
+  - id: AC-1
+    description: The bar stays at the viewport edge and keeps controls and labels above the inset.
+    checks:
+      - id: AC-1.1
+        steps:
+          - uses: ui/emulate
+            with: { viewport: { width: 390, height: 844 }, color_scheme: $inputs.theme }
+          - uses: ui/navigate
+            with: { url: $inputs.url }
+          - id: native
+            uses: ui/measure-safe-area
+            with:
+              samples:
+                control: { locator: { testid: lowest-control }, field: rect }
+          - id: m
+            uses: ui/measure-safe-area
+            with:
+              override: { scope: { css: ':root' }, property: --app-bottom-inset, px: $inputs.inset }
+              samples:
+                bar: { locator: { testid: bar }, field: rect }
+                padding: { locator: { testid: bar }, field: padding_bottom }
+                control: { locator: { testid: lowest-control }, field: rect }
+                label: { locator: { testid: lowest-label }, field: text_geometry }
+          - id: afterward
+            uses: ui/measure-safe-area
+            with:
+              samples:
+                control: { locator: { testid: lowest-control }, field: rect }
+        assertions:
+          - $steps.native.outputs.native.supported == true
+          - $steps.m.outputs.native.bottom == $steps.native.outputs.native.bottom
+          - $steps.m.outputs.browser.engine == 'webkit'
+          - $steps.m.outputs.browser.device == 'iPhone 13'
+          - $steps.m.outputs.browser.has_touch == true
+          - $steps.m.outputs.browser.coarse_pointer == true
+          - $steps.m.outputs.browser.is_mobile == true
+          - $steps.m.outputs.browser.color_scheme == $inputs.theme
+          - $steps.m.outputs.layout_viewport.width == 390
+          - $steps.m.outputs.override.computed_px == $inputs.inset
+          - $runtime.within($steps.m.outputs.samples.bar.bottom_clearance, 0, 2)
+          - $runtime.within($steps.m.outputs.samples.padding.value, $inputs.control_gap, 2)
+          - $runtime.within($steps.m.outputs.samples.control.bottom_clearance, $inputs.control_gap, 2)
+          - $runtime.within($steps.m.outputs.samples.label.bottom_clearance, $inputs.content_gap, 2)
+          - $steps.m.outputs.samples.label.value.fully_visible == true
+          - $steps.afterward.outputs.native.bottom == $steps.native.outputs.native.bottom
+          - $runtime.within($steps.afterward.outputs.samples.control.bottom_clearance, $steps.native.outputs.samples.control.bottom_clearance, 0)

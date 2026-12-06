@@ -44,6 +44,10 @@ the API smoke suite (#603).
 The [request window example](observe-window-example/duhem.yml) asserts a
 complete browser request collection against a local fixture (#603).
 
+The [bottom-bar example](safe-area-example/README.md) runs in a WebKit mobile
+context and checks native CSS safe-area readback and scoped synthetic insets
+against a local fixture (#748).
+
 ## Feature examples — the learning ladder
 
 Read top to bottom: each leans on the mental model the previous one
@@ -103,6 +107,11 @@ The [geometry example](geometry-example/duhem.yml) reads `ui/extract`
 `field: rect` and `style:` with positive and negative controls, including a
 frame-relative rect. It is validated offline and executed against a local
 fixture in `crates/duhem-runtime/tests/geometry_smoke.rs` by browser CI. (#580)
+
+The [text geometry example](text-geometry-example/duhem.yml) checks the
+rendered label, its line count and clipping, and its alignment across two
+routes using an inclusive tolerance. Browser CI runs the same VD against a
+passing pair and independent failing controls. (#747)
 
 The [emulate example](emulate-example/duhem.yml) demonstrates `ui/emulate`
 viewport and color-scheme emulation with a sibling check that proves defaults

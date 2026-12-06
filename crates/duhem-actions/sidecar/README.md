@@ -14,12 +14,15 @@ From a source checkout, run them directly:
 
 ```sh
 npm ci                          # install deps from the committed lockfile
-npx playwright install chromium # install the matching Chromium
+npx playwright install chromium webkit # install the matching builds
 ```
 
 `npm ci` installs the exact `playwright` pinned in `package-lock.json`;
 the Chromium revision is therefore reproducible (this also covers the
 intent of issue #13). `node_modules/` is gitignored — never vendored.
+The source checkout's `just test browser-actions` also needs WebKit for
+the cross-browser text geometry tests. Install it with
+`npx playwright install webkit` from this directory.
 
 The Rust runtime locates this directory in precedence order: the
 `DUHEM_SIDECAR_DIR` override, the in-tree `sidecar/` (`CARGO_MANIFEST_DIR`,

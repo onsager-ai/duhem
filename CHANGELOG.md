@@ -29,6 +29,9 @@ The pre-consolidation long-form history for v0.1.0–v0.1.8 is frozen in
 
 ## Unreleased
 
+- [additive] Observe rendered text geometry and compare numeric values with an inclusive tolerance. (#747)
+- [additive] Run WebKit mobile contexts and measure native or scoped synthetic CSS safe areas. (#748)
+
 ## v0.9.7 — 2026-11-26
 
 - [additive] Include the generated Verification Definition schema in npm packages and identify it with a canonical `$id`. (#392)

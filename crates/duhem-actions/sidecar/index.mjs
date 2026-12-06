@@ -22,7 +22,9 @@
 // ARIA-role / accessible-name / auto-wait engine does the rest — that
 // fidelity is the whole reason this is a sidecar and not a CDP rewrite.
 
-import { chromium } from 'playwright'
+import { measureTextGeometry } from './text-geometry.mjs'
+import { chromium, devices, webkit } from 'playwright'
+import { measureSafeArea } from './safe-area.mjs'
 import readline from 'node:readline'
 import { existsSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { execSync } from 'node:child_process'
@@ -93,6 +95,31 @@ function discoverChromium() {
   return undefined
 }
 
+async function launchChromium(options) {
+  const executablePath = process.env.DUHEM_BROWSER_EXECUTABLE || undefined
+  const channel = process.env.DUHEM_BROWSER_CHANNEL || undefined
+  const args = (process.env.DUHEM_BROWSER_ARGS || '').split(/\s+/).filter(Boolean)
+  if (!options.headless && !args.includes('--start-maximized')) args.push('--start-maximized')
+  const launch = { ...options, executablePath, channel, args }
+  try {
+    return await chromium.launch(launch)
+  } catch (error) {
+    // Operators who choose a specific executable or channel get that launch error.
+    if (executablePath || channel) throw error
+    const discovered = discoverChromium()
+    if (!discovered) {
+      throw new Error(
+        `${errMsg(error)} — and no existing Chromium was found to fall back to. ` +
+          'Run `duhem browser install` or set DUHEM_BROWSER_EXECUTABLE to an existing Chromium.',
+      )
+    }
+    process.stderr.write(
+      `[duhem-sidecar] bundled browser launch failed; falling back to discovered Chromium at ${discovered}\n`,
+    )
+    return await chromium.launch({ ...launch, executablePath: discovered })
+  }
+}
+
 /**
  * @typedef {import('playwright').Browser} Browser
  * @typedef {import('playwright').BrowserContext} BrowserContext
@@ -122,6 +149,8 @@ function discoverChromium() {
 
 /** @type {Browser | null} */
 let browser = null
+let contextOptions = {}
+let browserSettings = null
 /** @type {Map<string, BrowserContext>} */
 const contexts = new Map()
 /** @type {Map<string, Page>} */
@@ -382,53 +411,45 @@ async function dispatch(req) {
   await requireFrames(req)
   switch (req.op) {
     case 'launch': {
-      // By default Playwright launches its own bundled Chromium. On a
-      // host where that download is unavailable (e.g. an OS Playwright
-      // ships no prebuilt browser for), an operator can point the
-      // sidecar at a system browser via env — without these set, the
-      // behavior is unchanged:
-      //   DUHEM_BROWSER_EXECUTABLE — path to a Chromium/Chrome binary
-      //   DUHEM_BROWSER_CHANNEL    — a Playwright channel (e.g. "chrome")
-      //   DUHEM_BROWSER_ARGS       — extra launch args, space-separated
-      //     (e.g. "--no-sandbox" when running inside a container)
-      const executablePath = process.env.DUHEM_BROWSER_EXECUTABLE || undefined
-      const channel = process.env.DUHEM_BROWSER_CHANNEL || undefined
-      const extraArgs = (process.env.DUHEM_BROWSER_ARGS || '')
-        .split(/\s+/)
-        .filter(Boolean)
-      if (req.headless === false && !extraArgs.includes('--start-maximized')) {
-        extraArgs.push('--start-maximized')
+      const engine = req.engine ?? 'chromium'
+      if (engine !== 'chromium' && engine !== 'webkit') {
+        throw new Error('expected browser engine chromium or webkit')
       }
-      const baseOpts = {
+      const device = req.device == null ? null : req.device
+      contextOptions = {}
+      if (device !== null) {
+        if (!Object.hasOwn(devices, device)) throw new Error(`unknown Playwright device: ${device}`)
+        if (req.headless === false) throw new Error('browser devices require headless mode')
+        const { defaultBrowserType, ...options } = devices[device]
+        if (defaultBrowserType !== engine) {
+          throw new Error(`Playwright device ${device} requires ${defaultBrowserType}, got ${engine}`)
+        }
+        contextOptions = options
+      }
+      if (req.viewport !== undefined) contextOptions.viewport = req.viewport
+      const launchOptions = {
         headless: req.headless !== false,
         slowMo: Number.isFinite(req.slowMo) ? req.slowMo : undefined,
-        executablePath,
-        channel,
-        args: extraArgs,
       }
-      try {
-        browser = await chromium.launch(baseOpts)
-      } catch (e) {
-        // The bundled-browser launch failed. If the operator didn't
-        // pin an executable/channel, try an already-installed Chromium
-        // before giving up — this is what unblocks a host where
-        // `playwright install` can't fetch a browser (unsupported OS,
-        // or a cached revision that doesn't match this Playwright).
-        if (executablePath || channel) throw e
-        const discovered = discoverChromium()
-        if (!discovered) {
-          throw new Error(
-            `${errMsg(e)} — and no existing Chromium was found to fall back to. ` +
-              `Install one (e.g. \`npx playwright install chromium\`) or set ` +
-              `DUHEM_BROWSER_EXECUTABLE=/path/to/chrome to use an existing browser.`,
-          )
-        }
-        process.stderr.write(
-          `[duhem-sidecar] bundled browser launch failed; falling back to discovered Chromium at ${discovered}\n`,
-        )
-        browser = await chromium.launch({ ...baseOpts, executablePath: discovered })
+      if (engine === 'webkit') {
+        if (!launchOptions.headless) throw new Error('WebKit requires headless mode')
+        browser = await webkit.launch(launchOptions)
+      } else {
+        browser = await launchChromium(launchOptions)
       }
-      return null
+      browserSettings = {
+        engine: browser.browserType().name(),
+        version: browser.version(),
+        device,
+        headless: launchOptions.headless,
+        viewport: contextOptions.viewport,
+        screen: contextOptions.screen ?? contextOptions.viewport,
+        user_agent: contextOptions.userAgent ?? null,
+        device_scale_factor: contextOptions.deviceScaleFactor ?? 1,
+        has_touch: contextOptions.hasTouch ?? false,
+        is_mobile: contextOptions.isMobile ?? false,
+      }
+      return browserSettings
     }
 
     case 'newContext': {
@@ -438,11 +459,11 @@ async function dispatch(req) {
       // Playwright cannot start recording after the fact. The runtime
       // decides whether to *keep* the video after the check (per its
       // capture policy); the sidecar always records once asked.
-      let opts = {}
+      const opts = { ...contextOptions }
       let dir = null
       if (req.recordVideo) {
         dir = mkdtempSync(join(os.tmpdir(), 'duhem-video-'))
-        opts = { recordVideo: { dir } }
+        opts.recordVideo = { dir }
       }
       // A session seed is a copied baseline, not a shared context:
       // every request still creates a new BrowserContext (#347).
@@ -659,6 +680,9 @@ async function dispatch(req) {
       return await page(req).locator(req.selector).count()
 
     case 'extract':
+      if (req.source === 'text_geometry') {
+        return await page(req).locator(req.selector).evaluateAll(measureTextGeometry)
+      }
       return await page(req).locator(req.selector).evaluateAll((elements, spec) =>
         elements.map(element => {
           if (spec.source === 'attribute') return element.getAttribute(spec.name)
@@ -681,6 +705,19 @@ async function dispatch(req) {
           }
           return element.innerText
         }), { source: req.source, name: req.name })
+
+    case 'measureSafeArea': {
+      const p = page(req)
+      return await measureSafeArea(p, browserSettings, req.spec, async () => {
+        pages.delete(req.pageId)
+        try {
+          await p.context().close()
+        } catch (error) {
+          process.stderr.write(`[duhem-sidecar] could not close unsafe context: ${errMsg(error)}\n`)
+          await p.close()
+        }
+      })
+    }
 
     case 'url':
       return page(req).url()

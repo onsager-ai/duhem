@@ -71,6 +71,11 @@ impl<'de> Deserialize<'de> for With {
         let wire = WithWire::deserialize(deserializer)?;
         let predicate = match (wire.expected, wire.expect) {
             (Some(state), None) => Predicate::State(state),
+            (None, Some(expect)) if expect.source == FieldSource::TextGeometry => {
+                return Err(serde::de::Error::custom(
+                    "field `text_geometry` is only supported by `ui/extract`",
+                ));
+            }
             (None, Some(expect)) => Predicate::Field {
                 source: expect.source,
                 equals: expect.equals,

@@ -124,7 +124,7 @@ Click an element (locator shorthand fields, or a `locator` object).
 
 ### `ui/extract`
 
-Extract an attribute, DOM property, rendered text, bounding rect, or computed style from matching elements.
+Extract an attribute, DOM property, rendered text, bounding rect, text geometry (`field: text_geometry`), or computed style from matching elements.
 
 | `with:` field | required | values |
 |---|:---:|---|
@@ -294,6 +294,23 @@ Set the check's viewport (CSS px) and/or prefers-color-scheme; outputs are the s
 - id: emu
   uses: ui/emulate
   with: { viewport: { width: 390, height: 844 }, color_scheme: dark }
+```
+
+### `ui/measure-safe-area`
+
+Read native CSS safe-area insets and layout, optionally sampling with one scoped CSS custom-property override.
+
+| `with:` field | required | values |
+|---|:---:|---|
+| `samples` | no | — |
+| `override` | no | — |
+
+**outputs:** `native`, `browser`, `layout_viewport`, `visual_viewport`, `samples`, `override`
+
+```yaml
+- id: area
+  uses: ui/measure-safe-area
+  with: { samples: { bar: { locator: { testid: bar }, field: rect } } }
 ```
 
 ## `api/*`

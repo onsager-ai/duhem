@@ -77,6 +77,7 @@ runtime_helpers!(
     (Contains, "contains", RuntimeHelperArity::Exact(2), true),
     (Matches, "matches", RuntimeHelperArity::Exact(2), true),
     (Any, "any", RuntimeHelperArity::Exact(3), true),
+    (Within, "within", RuntimeHelperArity::Exact(3), true),
     (Lower, "lower", RuntimeHelperArity::Exact(1), true),
     (Upper, "upper", RuntimeHelperArity::Exact(1), true),
     (Trim, "trim", RuntimeHelperArity::Exact(1), true),

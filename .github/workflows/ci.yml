@@ -114,11 +114,15 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install Playwright sidecar deps + Chromium
+      - name: Install Playwright sidecar deps, Chromium and WebKit
         working-directory: crates/duhem-actions/sidecar
         run: |
           npm ci
-          npx --yes playwright install --with-deps chromium
+          npx --yes playwright install --with-deps chromium webkit
+
+      - name: Measure text geometry in Chromium and WebKit
+        working-directory: crates/duhem-actions/sidecar
+        run: node --test tests/text-geometry.test.mjs
 
       # Action protocol coverage, the runtime capture/replay contract, and
       # session seeding against a real context; mirrors
@@ -130,6 +134,7 @@ jobs:
         run: |
           cargo test -p duhem-actions --test ui_smoke --test api_observe_smoke --test api_observe_window_smoke --test console_observe_smoke -- --ignored
           cargo test -p duhem-runtime --test capture_smoke --test session_injection_smoke --test named_sessions_smoke --test frame_smoke --test api_smoke --test history_smoke --test keyboard_focus_smoke --test emulate_smoke --test geometry_smoke --test observe_window_masking_smoke --test console_observe_smoke --test http_page_error_masking_smoke -- --ignored
+          cargo test -p duhem-runtime --test safe_area_smoke -- --ignored
 
   # Exercises `duhem run`'s auto-provision (#295): a `ui/*` run with no
   # usable sidecar must fetch Chromium itself instead of hard-failing (the
@@ -197,7 +202,7 @@ jobs:
       # so launch fails regardless of any system browser and `duhem run` must
       # auto-provision. (Removing the ms-playwright cache is not enough — the
       # #105 discovery ladder also searches PATH.)
-      - name: Run — expect auto-provision, then pass
+      - name: Auto-provision Chromium and check missing WebKit diagnostics
         run: |
           set -o pipefail
           python3 -m http.server 8765 --bind 127.0.0.1 --directory "${RUNNER_TEMP}/browser-fixture" > "${RUNNER_TEMP}/fixture.log" 2>&1 &
@@ -205,20 +210,30 @@ jobs:
           trap 'kill "$fixture_pid"; wait "$fixture_pid" || true' EXIT
           curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 --retry-max-time 20 http://127.0.0.1:8765/ > /dev/null
           SC="${RUNNER_TEMP}/sidecar"; mkdir -p "$SC"
-          cp crates/duhem-actions/sidecar/{index.mjs,package.json,package-lock.json,jsconfig.json} "$SC"/
+          cp crates/duhem-actions/sidecar/{*.mjs,package.json,package-lock.json,jsconfig.json} "$SC"/
           export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/autoprovision-browsers"
           test ! -e "$SC/node_modules"
           test ! -e "$PLAYWRIGHT_BROWSERS_PATH"
+
           DUHEM_SIDECAR_DIR="$SC" cargo run -p duhem-cli --quiet -- run "${RUNNER_TEMP}/autoprovision.duhem.yml" 2> >(tee "${RUNNER_TEMP}/run.stderr" >&2)
-          grep -q "Chromium not found — installing it once" "${RUNNER_TEMP}/run.stderr" \
+          grep -q "chromium unavailable. Attempting provisioning" "${RUNNER_TEMP}/run.stderr" \
             || { echo "::error::auto-provision notice not emitted — the run did not take the install path"; exit 1; }
           # A system-browser fallback alone must not satisfy this test.
           (cd "$SC" && node --input-type=module -e 'import { chromium } from "playwright"; import { accessSync, constants } from "node:fs"; accessSync(chromium.executablePath(), constants.X_OK);')
+          # Only Chromium is installed in this cache. The Chromium channel
+          # override must not turn an unavailable WebKit run into a pass.
+          if DUHEM_NO_BROWSER_INSTALL=1 DUHEM_BROWSER_CHANNEL=chromium DUHEM_SIDECAR_DIR="$SC" \
+            cargo run -p duhem-cli --quiet -- run "${RUNNER_TEMP}/autoprovision.duhem.yml" --browser-engine webkit --browser-device "iPhone 13" 2> "${RUNNER_TEMP}/webkit.stderr"; then
+            echo "::error::Missing WebKit unexpectedly launched a browser"
+            exit 1
+          fi
+          cat "${RUNNER_TEMP}/webkit.stderr"
+          grep -q 'duhem browser install --engine webkit' "${RUNNER_TEMP}/webkit.stderr"
 
       - name: Opt-out (DUHEM_NO_BROWSER_INSTALL=1) must fail fast with the hint
         run: |
           SC="${RUNNER_TEMP}/sidecar-optout"; mkdir -p "$SC"
-          cp crates/duhem-actions/sidecar/{index.mjs,package.json,package-lock.json,jsconfig.json} "$SC"/
+          cp crates/duhem-actions/sidecar/{*.mjs,package.json,package-lock.json,jsconfig.json} "$SC"/
           export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/optout-browsers"
           test ! -e "$SC/node_modules"
           test ! -e "$PLAYWRIGHT_BROWSERS_PATH"

@@ -29,6 +29,8 @@ The pre-consolidation long-form history for v0.1.0–v0.1.8 is frozen in
 
 ## Unreleased
 
+## v0.9.8 — 2026-12-06
+
 - [additive] Observe rendered text geometry and compare numeric values with an inclusive tolerance. (#747)
 - [additive] Run WebKit mobile contexts and measure native or scoped synthetic CSS safe areas. (#748)
 

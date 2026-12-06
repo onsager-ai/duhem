@@ -138,11 +138,15 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install Playwright sidecar deps + Chromium
+      - name: Install Playwright sidecar deps, Chromium and WebKit
         working-directory: crates/duhem-actions/sidecar
         run: |
           npm ci
-          npx --yes playwright install --with-deps chromium
+          npx --yes playwright install --with-deps chromium webkit
+
+      - name: Measure text geometry in Chromium and WebKit
+        working-directory: crates/duhem-actions/sidecar
+        run: node --test tests/text-geometry.test.mjs
 
       # Action protocol coverage, the runtime capture/replay contract, and
       # session seeding against a real context; mirrors

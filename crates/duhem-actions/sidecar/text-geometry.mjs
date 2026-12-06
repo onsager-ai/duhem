@@ -17,7 +17,7 @@ export function measureTextGeometry(target) {
     /** @type {{ x: number, y: number, width: number, height: number }[]} */
     const fragments = []
     /** @type {{ top: number, bottom: number }[]} */
-    const lines = []
+    const bands = []
     /** @type {Map<Element, CSSStyleDeclaration>} */
     const styles = new Map()
     let fullyVisible = true
@@ -61,11 +61,13 @@ export function measureTextGeometry(target) {
         continue
       }
 
-      let left = 0
-      let top = 0
-      let right = viewport.clientWidth
-      let bottom = viewport.clientHeight
-      let positioned = false
+      const visibleArea = { left: 0, top: 0, right: viewport.clientWidth, bottom: viewport.clientHeight }
+      const uncertainArea = { ...visibleArea }
+      let crossedSpecialContainingBlock = false
+      // Overflow between an out-of-flow box and its containing block does
+      // not clip that box. Resume the walk at the containing block itself.
+      /** @type {'absolute' | 'fixed' | null} */
+      let pendingContainingBlock = null
       for (const ancestor of ancestors) {
         const style = styleOf(ancestor)
         if (ancestor.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
@@ -85,28 +87,43 @@ export function measureTextGeometry(target) {
           return unsupported('non-overflow clipping')
         }
 
+        if (style.display === 'contents') continue
+        const containment = style.display !== 'inline' ? style.contain : 'none'
+        const paintContained = /(?:^| )(?:paint|strict|content)(?: |$)/.test(containment) ||
+          style.contentVisibility === 'auto'
+        let establishesSpecialContainingBlock = false
+        if (pendingContainingBlock) {
+          establishesSpecialContainingBlock = paintContained || /(?:^| )layout(?: |$)/.test(containment) ||
+            style.transformStyle === 'preserve-3d' ||
+            (ancestor !== document.documentElement &&
+              (style.filter !== 'none' || style.backdropFilter !== 'none')) ||
+            /(?:^|,\s*)(?:transform|translate|rotate|scale|perspective|filter|backdrop-filter|contain|transform-style)(?:,|$)/
+              .test(style.willChange)
+          if (!establishesSpecialContainingBlock &&
+              (pendingContainingBlock === 'fixed' || style.position === 'static')) continue
+          pendingContainingBlock = null
+        }
+
         const clamp = Number.parseInt(style.getPropertyValue('-webkit-line-clamp'), 10) > 0 ||
           Number.parseInt(style.getPropertyValue('line-clamp'), 10) > 0
         const clipX = style.overflowX !== 'visible'
         const clipY = style.overflowY !== 'visible' || clamp
-        const paintContained = /(?:^| )(?:paint|strict|content)(?: |$)/.test(style.contain) ||
-          style.contentVisibility === 'auto'
-        const hasClip = style.display !== 'inline' && style.display !== 'contents' &&
-          (clipX || clipY || paintContained)
+        const hasClip = style.display !== 'inline' && (clipX || clipY || paintContained)
         // The root's overflow is applied at the viewport. Body overflow can
-        // propagate there too when the root has visible overflow.
+        // propagate there too if the root has visible overflow and neither
+        // element establishes CSS containment.
+        const rootStyle = styleOf(document.documentElement)
         const atViewport = ancestor === document.documentElement ||
-          (ancestor === document.body && styleOf(document.documentElement).overflow === 'visible')
+          (ancestor === document.body && rootStyle.overflow === 'visible' &&
+            containment === 'none' && rootStyle.contain === 'none' &&
+            !paintContained && rootStyle.contentVisibility !== 'auto')
         if (hasClip && (!atViewport || paintContained || clamp)) {
-          if (positioned && style.position === 'static') {
-            return unsupported('out-of-flow text inside a clipping ancestor')
-          }
           if ([style.borderTopLeftRadius, style.borderTopRightRadius,
             style.borderBottomLeftRadius, style.borderBottomRightRadius]
             .some(radius => /[1-9]/.test(radius))) {
             return unsupported('rounded clipping boundary')
           }
-          if ((style.overflowX === 'clip' || style.overflowY === 'clip') &&
+          if ((style.overflowX === 'clip' || style.overflowY === 'clip' || paintContained) &&
               style.getPropertyValue('overflow-clip-margin') !== '0px' &&
               style.getPropertyValue('overflow-clip-margin') !== '') {
             return unsupported('extended overflow clipping boundary')
@@ -133,19 +150,26 @@ export function measureTextGeometry(target) {
             clipTop += parseFloat(style.paddingTop)
             clipBottom -= parseFloat(style.paddingBottom)
           }
+          // Chromium and WebKit can disagree on overflow above a containing
+          // block established by a property such as contain or will-change.
+          const area = crossedSpecialContainingBlock ? uncertainArea : visibleArea
           if (clipX || paintContained) {
-            left = Math.max(left, clipLeft)
-            right = Math.min(right, clipRight)
+            area.left = Math.max(area.left, clipLeft)
+            area.right = Math.min(area.right, clipRight)
           }
           if (clipY || paintContained) {
-            top = Math.max(top, clipTop)
-            bottom = Math.min(bottom, clipBottom)
+            area.top = Math.max(area.top, clipTop)
+            area.bottom = Math.min(area.bottom, clipBottom)
           }
         }
 
-        if (style.position === 'absolute' || style.position === 'fixed') positioned = true
+        crossedSpecialContainingBlock ||= establishesSpecialContainingBlock
+        if (style.position === 'absolute' || style.position === 'fixed') {
+          pendingContainingBlock = style.position
+        }
       }
 
+      const lineHeight = parseFloat(styleOf(parent).lineHeight)
       for (const match of content.matchAll(/\S+/gu)) {
         range.setStart(node, match.index)
         range.setEnd(node, match.index + match[0].length)
@@ -154,22 +178,37 @@ export function measureTextGeometry(target) {
           if (rect.width <= 0 || rect.height <= 0) continue
           hasFragment = true
           fragments.push({ x: rect.x, y: rect.y, width: rect.width, height: rect.height })
-          const line = lines.find(line => line.top < rect.bottom && rect.top < line.bottom)
-          if (line) {
-            line.top = Math.max(line.top, rect.top)
-            line.bottom = Math.min(line.bottom, rect.bottom)
-          } else {
-            lines.push({ top: rect.top, bottom: rect.bottom })
-          }
-          if (rect.left < left || rect.top < top || rect.right > right || rect.bottom > bottom) {
+          // Text range metrics can extend beyond a tight CSS line-height.
+          const inset = lineHeight > 0 ? Math.max(0, (rect.height - lineHeight) / 2) : 0
+          bands.push({ top: rect.top + inset, bottom: rect.bottom - inset })
+          if (rect.left < visibleArea.left || rect.top < visibleArea.top ||
+              rect.right > visibleArea.right || rect.bottom > visibleArea.bottom) {
             fullyVisible = false
+          } else if (rect.left < uncertainArea.left || rect.top < uncertainArea.top ||
+              rect.right > uncertainArea.right || rect.bottom > uncertainArea.bottom) {
+            return unsupported('browser-dependent overflow above the containing block')
           }
         }
         if (!hasFragment) fullyVisible = false
       }
     }
 
-    return { text, fragments, line_count: lines.length, fully_visible: fullyVisible && fragments.length > 0 }
+    // A tall inline fragment can connect superscript and subscript bands
+    // that do not overlap each other. Count connected bands in visual order.
+    bands.sort((a, b) => a.top - b.top)
+    let lineCount = 0
+    let lineBottom = -Infinity
+    for (const band of bands) {
+      // WebKit rect coordinates can have floating-point noise below 1/64 px.
+      if (band.top >= lineBottom - 1 / 64) {
+        lineCount++
+        lineBottom = band.bottom
+      } else {
+        lineBottom = Math.max(lineBottom, band.bottom)
+      }
+    }
+
+    return { text, fragments, line_count: lineCount, fully_visible: fullyVisible && fragments.length > 0 }
   }
 
   return Array.isArray(target) ? target.map(measure) : measure(target)

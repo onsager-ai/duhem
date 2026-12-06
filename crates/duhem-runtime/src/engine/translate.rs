@@ -102,7 +102,8 @@ fn map_eval_cause(c: &EvalCause) -> InconclusiveCause {
         | EvalCause::TypeMismatch { .. }
         | EvalCause::NotNavigable { .. }
         | EvalCause::BadFormat(_)
-        | EvalCause::InvalidPattern(_) => InconclusiveCause::EnvironmentError,
+        | EvalCause::InvalidPattern(_)
+        | EvalCause::InvalidWithinOperand(_) => InconclusiveCause::EnvironmentError,
     }
 }
 
@@ -129,6 +130,7 @@ pub(super) fn eval_cause_detail(c: &EvalCause) -> String {
             format!("type_mismatch({}, {})", shape_wire(*lhs), shape_wire(*rhs))
         }
         EvalCause::InvalidPattern(msg) => format!("invalid_pattern({msg})"),
+        EvalCause::InvalidWithinOperand(name) => format!("invalid_within_operand({name})"),
         EvalCause::MissingField(path) => format!("missing_field({path})"),
         EvalCause::NotNavigable { shape, segment } => {
             format!("not_navigable({}, {segment})", shape_wire(*shape))

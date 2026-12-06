@@ -23,6 +23,7 @@
 // fidelity is the whole reason this is a sidecar and not a CDP rewrite.
 
 import { chromium } from 'playwright'
+import { measureTextGeometry } from './text-geometry.mjs'
 import readline from 'node:readline'
 import { existsSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { execSync } from 'node:child_process'
@@ -659,6 +660,9 @@ async function dispatch(req) {
       return await page(req).locator(req.selector).count()
 
     case 'extract':
+      if (req.source === 'text_geometry') {
+        return await page(req).locator(req.selector).evaluateAll(measureTextGeometry)
+      }
       return await page(req).locator(req.selector).evaluateAll((elements, spec) =>
         elements.map(element => {
           if (spec.source === 'attribute') return element.getAttribute(spec.name)

@@ -33,7 +33,7 @@ impl Action for Extract {
         use crate::action::{ActionContract, FieldSpec};
         ActionContract {
             uses: "ui/extract",
-            summary: "Extract an attribute, DOM property, rendered text, bounding rect, or computed style from matching elements.",
+            summary: "Extract an attribute, DOM property, rendered text, bounding rect, text geometry (`field: text_geometry`), or computed style from matching elements.",
             with: vec![
                 FieldSpec::required("locator"),
                 FieldSpec::optional("field"),

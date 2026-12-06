@@ -143,10 +143,7 @@ async fn worked_vd_checks_both_themes_and_rejects_independent_layout_controls() 
                 VerdictState::Pass,
                 "{route}: {outcome:?}"
             );
-            let events = store
-                .run_events_of_kind(&outcome.run_id, "run_started")
-                .await
-                .unwrap();
+            let events = store.run_events(&outcome.run_id).await.unwrap();
             let settings = events
                 .into_iter()
                 .find_map(|event| match event.payload {

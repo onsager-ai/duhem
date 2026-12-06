@@ -1,7 +1,6 @@
 //! Catalog-aware validation kept outside the already-budgeted structural
 //! validator. The action implementation crate is injected by callers.
 
-use crate::source::SourcePathSegment;
 use crate::{ValidationError, VerificationDefinition};
 
 pub(crate) fn unknown_actions(
@@ -17,22 +16,16 @@ pub(crate) fn unknown_actions(
             if action_for(uses).is_some() {
                 continue;
             }
-            let mut path = block.path.clone();
-            path.extend([
-                SourcePathSegment::index(index),
-                SourcePathSegment::key("uses"),
-            ]);
-            let location = definition.source_map.scalar_location(&path, uses);
-            let error = ValidationError::UnknownAction {
+            let path = block.authored_path(definition, index);
+            let location = block.location(definition, index, &["uses"]);
+            let start = errors.len();
+            errors.push(ValidationError::UnknownAction {
                 uses: uses.to_string(),
                 location,
-            };
-            errors.push(match definition.source_map.imported_path_for_node(&path) {
-                Some(file) => {
-                    error.in_criteria_import(file, definition.source_map.node_location(&block.path))
-                }
-                None => error,
             });
+            definition
+                .source_map
+                .tag_step_errors(&mut errors[start..], &path);
         }
     }
     errors

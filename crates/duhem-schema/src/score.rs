@@ -75,7 +75,6 @@ fn valid_range(with: &serde_yml::Value) -> bool {
 
 pub(crate) fn validate(def: &VerificationDefinition, errors: &mut Vec<ValidationError>) {
     for block in crate::step_walk::step_blocks(def) {
-        let start = errors.len();
         let flow_template = matches!(block.path.as_slice(), [Segment::Key(root), _, Segment::Key(field), ..] if root == "flows" && field == "steps");
         for (index, step) in block
             .steps
@@ -83,6 +82,7 @@ pub(crate) fn validate(def: &VerificationDefinition, errors: &mut Vec<Validation
             .enumerate()
             .filter(|(_, step)| is_score(step))
         {
+            let start = errors.len();
             let mut reject = |reason| {
                 errors.push(ValidationError::InvalidFlow {
                     message: format!("{}: `{ACTION}` {reason}", block.step_site(index)),
@@ -122,9 +122,9 @@ pub(crate) fn validate(def: &VerificationDefinition, errors: &mut Vec<Validation
             {
                 reject("requires `api_key` to reference a declared `secret: true` input");
             }
+            def.source_map
+                .tag_step_errors(&mut errors[start..], &block.authored_path(def, index));
         }
-        def.source_map
-            .tag_import_node_errors(&mut errors[start..], &block.path);
     }
     for (ci, criterion) in def.criteria.iter().enumerate() {
         for (hi, check) in criterion.checks.iter().enumerate() {

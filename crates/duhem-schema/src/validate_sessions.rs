@@ -128,50 +128,40 @@ fn validate_step(
     v: &VerificationDefinition,
     step: &Step,
     check: Option<&Check>,
-    mut path: Vec<S>,
+    path: Vec<S>,
     site: &str,
     errors: &mut Vec<ValidationError>,
 ) {
+    let origin = match path.split_last() {
+        Some((S::Index(index), block)) => v.source_map.authored_step_path(block, *index, step),
+        _ => path,
+    };
     if step.for_each.is_some() {
         for (index, inner) in step.for_each_body.iter().enumerate() {
-            let mut inner_path = path.clone();
+            let mut inner_path = origin.clone();
             inner_path.extend([S::key("steps"), S::index(index)]);
             validate_step(v, inner, check, inner_path, site, errors);
         }
     }
+    let start = errors.len();
     let ui = step
         .uses
         .as_deref()
         .is_some_and(|uses| uses.starts_with("ui/"));
-    path.push(S::key(if step.session.is_some() {
-        "session"
-    } else {
-        "uses"
-    }));
-    let location = if let [
-        S::Key(_),
-        S::Index(ci),
-        S::Key(_),
-        S::Index(ki),
-        S::Key(field),
-        S::Index(si),
-        ..,
-    ] = path.as_slice()
-    {
-        if field == "steps" {
-            step.session
-                .as_deref()
-                .or(step.uses.as_deref())
-                .and_then(|raw| {
-                    v.source_map
-                        .step_with_location(step, *ci, *ki, *si, &path, raw)
-                })
-        } else {
-            v.source_map.node_location(&path)
-        }
-    } else {
-        v.source_map.node_location(&path)
-    };
+    let location = v
+        .source_map
+        .step_matches(&origin, step)
+        .then(|| {
+            let mut field_path = origin.clone();
+            let (field, raw) = match (step.session.as_deref(), step.uses.as_deref()) {
+                (Some(session), _) => ("session", session),
+                (None, Some(uses)) => ("uses", uses),
+                (None, None) => return None,
+            };
+            field_path.push(S::key(field));
+            v.source_map.scalar_location(&field_path, raw)
+        })
+        .flatten();
     if let Some(name) = &step.session {
         let message = if crate::expr::is_expression(name) {
             Some("step-level `session:` is a bare context name, never an expression; declare acquired state in check `sessions:`".to_string())
@@ -198,6 +188,7 @@ fn validate_step(
             location,
         );
     }
+    v.source_map.tag_step_errors(&mut errors[start..], &origin);
 }
 
 fn error(

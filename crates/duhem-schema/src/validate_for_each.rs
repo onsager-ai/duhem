@@ -142,9 +142,11 @@ fn validate_for_each_list(
         if step.for_each.is_none() {
             continue;
         }
+        let start = errs.len();
         let expr = step.for_each.as_ref().expect("checked above");
-        let mut step_path = source_path_prefix.to_vec();
-        step_path.push(SourcePathSegment::index(idx));
+        let step_path = v
+            .source_map
+            .authored_step_path(source_path_prefix, idx, step);
         let mut for_each_path = step_path.clone();
         for_each_path.push(SourcePathSegment::key("for_each"));
         let location = v.source_map.scalar_location(&for_each_path, &expr.raw);
@@ -181,6 +183,7 @@ fn validate_for_each_list(
                 });
             }
         }
+        v.source_map.tag_step_errors(&mut errs[start..], &step_path);
         let active_loop = step.as_binding.as_deref();
         let Some(body) = &step.steps else {
             // `uses:`/`call:` single-action body forms: nothing to
@@ -200,6 +203,7 @@ fn validate_for_each_list(
             inner_path.push(SourcePathSegment::key("steps"));
             inner_path.push(SourcePathSegment::index(inner_index));
             if let Some(inner_for_each) = &inner.for_each {
+                let start = errs.len();
                 let mut inner_for_each_path = inner_path.clone();
                 inner_for_each_path.push(SourcePathSegment::key("for_each"));
                 errs.push(ValidationError::ForEachDepthExceeded {
@@ -209,6 +213,8 @@ fn validate_for_each_list(
                         .source_map
                         .scalar_location(&inner_for_each_path, &inner_for_each.raw),
                 });
+                v.source_map
+                    .tag_step_errors(&mut errs[start..], &inner_path);
             }
         }
 

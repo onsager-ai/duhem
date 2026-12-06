@@ -626,6 +626,7 @@ pub async fn run_command(args: RunArgs) -> ExitCode {
     let total = resolved.len();
     let mut watch_opened = false;
     for (idx, (name, leaf_path, def, inputs, secrets)) in resolved.into_iter().enumerate() {
+        let definition_provenance = def.definition_provenance();
         // Per-leaf filter: every leaf is narrowed by name regardless
         // of `is_manifest`, so a `<verification>::<criterion>::<check>`
         // pattern behaves identically against a single leaf and a
@@ -788,6 +789,9 @@ pub async fn run_command(args: RunArgs) -> ExitCode {
         // the run.
         if let Ok(src) = def.to_yaml_string() {
             engine = engine.with_definition_source(src);
+        }
+        if let Some(provenance) = definition_provenance {
+            engine = engine.with_definition_provenance(provenance);
         }
         if let Some(d) = manifest_defaults.as_ref() {
             engine = engine.with_defaults(d);

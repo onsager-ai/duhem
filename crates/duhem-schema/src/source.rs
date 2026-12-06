@@ -46,8 +46,20 @@ struct SourceNode {
 /// Stable authored coordinate for a step after flow expansion.
 #[derive(Debug, Clone)]
 pub(crate) enum StepSourceOrigin {
-    AuthoredCheck { step_index: usize },
-    FlowDefinition { name: String, step_index: usize },
+    AuthoredCheck { indices: Vec<usize> },
+    FlowDefinition { name: String, indices: Vec<usize> },
+}
+
+impl StepSourceOrigin {
+    pub(crate) fn prepend_group(&mut self, owner: Option<&str>, index: usize) {
+        match self {
+            Self::AuthoredCheck { indices } if owner.is_none() => indices.insert(0, index),
+            Self::FlowDefinition { name, indices } if owner == Some(name.as_str()) => {
+                indices.insert(0, index);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Exact YAML-node marks keyed by their structural path.
@@ -61,7 +73,8 @@ pub(crate) enum StepSourceOrigin {
 pub struct SourceMap {
     nodes: BTreeMap<Vec<SourcePathSegment>, SourceNode>,
     keys: BTreeMap<Vec<SourcePathSegment>, SourceLocation>,
-    expanded_step_origins: BTreeMap<(usize, usize, usize), StepSourceOrigin>,
+    expanded_step_origins: BTreeMap<Vec<SourcePathSegment>, Vec<StepSourceOrigin>>,
+    importing_leaf: Option<PathBuf>,
     imported_criteria: Vec<PathBuf>,
     criteria_imports: Vec<CriteriaImportSource>,
 }
@@ -100,6 +113,14 @@ fn shift_criterion(path: &mut [SourcePathSegment], offset: usize) -> bool {
     false
 }
 
+fn flow_steps_path(name: &str) -> Vec<SourcePathSegment> {
+    vec![
+        SourcePathSegment::key("flows"),
+        SourcePathSegment::key(name),
+        SourcePathSegment::key("steps"),
+    ]
+}
+
 impl SourceMap {
     pub(crate) fn append_import(&mut self, fragment: Self, path: PathBuf, count: usize) {
         let offset = self.imported_criteria.len();
@@ -119,7 +140,13 @@ impl SourceMap {
             .extend(std::iter::repeat_n(path, count));
     }
 
-    pub(crate) fn finish_imports(&mut self, authored: Self, imports: Vec<CriteriaImportSource>) {
+    pub(crate) fn finish_imports(
+        &mut self,
+        leaf: &Path,
+        authored: Self,
+        imports: Vec<CriteriaImportSource>,
+    ) {
+        self.importing_leaf = Some(leaf.to_path_buf());
         let offset = self.imported_criteria.len();
         self.nodes
             .extend(authored.nodes.into_iter().map(|(mut path, node)| {
@@ -145,6 +172,11 @@ impl SourceMap {
 
     pub(crate) fn imported_path_for_node(&self, path: &[SourcePathSegment]) -> Option<&Path> {
         self.imported_criterion_path(criterion_index(path)?)
+    }
+
+    pub(crate) fn file_for_node(&self, path: &[SourcePathSegment]) -> Option<&Path> {
+        self.imported_path_for_node(path)
+            .or(self.importing_leaf.as_deref())
     }
 
     pub(crate) fn id_site(&self, leaf: &Path, criterion: usize, check: Option<usize>) -> String {
@@ -180,7 +212,7 @@ impl SourceMap {
         if let Some(path) = self.imported_criterion_path(criterion) {
             let fallback = self.id_location(criterion, check);
             for error in errors {
-                *error = error.clone().in_criteria_import(path, fallback);
+                *error = error.clone().at_source(path, fallback);
             }
         }
     }
@@ -193,29 +225,25 @@ impl SourceMap {
         if let Some(file) = self.imported_path_for_node(path) {
             let fallback = self.node_location(path);
             for error in errors {
-                *error = error.clone().in_criteria_import(file, fallback);
+                *error = error.clone().at_source(file, fallback);
             }
         }
     }
 
-    /// Location of a check step's authored `with:` mapping.
-    #[doc(hidden)]
-    pub fn check_step_with_location(
+    pub(crate) fn tag_step_errors(
         &self,
-        criterion_index: usize,
-        check_index: usize,
-        step_index: usize,
-    ) -> Option<SourceLocation> {
-        let path = vec![
-            SourcePathSegment::key("criteria"),
-            SourcePathSegment::index(criterion_index),
-            SourcePathSegment::key("checks"),
-            SourcePathSegment::index(check_index),
-            SourcePathSegment::key("steps"),
-            SourcePathSegment::index(step_index),
-            SourcePathSegment::key("with"),
-        ];
-        self.nodes.get(&path).map(|node| node.location)
+        errors: &mut [ValidationError],
+        path: &[SourcePathSegment],
+    ) {
+        if errors.is_empty() {
+            return;
+        }
+        if let Some(file) = self.file_for_node(path) {
+            let location = self.node_location(path);
+            for error in errors {
+                *error = error.clone().at_source(file, location);
+            }
+        }
     }
 
     pub(crate) fn from_yaml(source: &str) -> Self {
@@ -282,79 +310,70 @@ impl SourceMap {
 
     pub(crate) fn record_expanded_step_origins(
         &mut self,
-        criterion_index: usize,
-        check_index: usize,
+        block: Vec<SourcePathSegment>,
         origins: Vec<StepSourceOrigin>,
     ) {
-        for (expanded_index, origin) in origins.into_iter().enumerate() {
-            self.expanded_step_origins
-                .insert((criterion_index, check_index, expanded_index), origin);
-        }
+        self.expanded_step_origins.entry(block).or_insert(origins);
     }
 
-    /// Resolve an authored step value after expansion, including `with:`,
-    /// `session:`, and the `uses:` mark for a missing session selector.
-    pub(crate) fn step_with_location(
+    /// Map an expanded step back to its authored step mapping.
+    pub(crate) fn authored_step_path(
         &self,
+        block: &[SourcePathSegment],
+        index: usize,
         step: &Step,
-        criterion_index: usize,
-        check_index: usize,
-        step_index: usize,
-        value_path: &[SourcePathSegment],
-        raw: &str,
-    ) -> Option<SourceLocation> {
-        let steps_index = value_path
-            .iter()
-            .position(|segment| matches!(segment, SourcePathSegment::Key(key) if key == "steps"))?;
-        let with_index = steps_index + 2;
-        if !matches!(value_path.get(with_index), Some(SourcePathSegment::Key(_))) {
-            return None;
-        }
-        let mut identity_path = value_path[..with_index].to_vec();
-        debug_assert_eq!(
-            identity_path.last(),
-            Some(&SourcePathSegment::index(step_index))
-        );
-        let mut authored_value_path = value_path.to_vec();
-        let flow_definition =
-            match self
-                .expanded_step_origins
-                .get(&(criterion_index, check_index, step_index))
-            {
-                Some(StepSourceOrigin::AuthoredCheck { step_index }) => {
-                    *identity_path.last_mut()? = SourcePathSegment::index(*step_index);
-                    authored_value_path[steps_index + 1] = SourcePathSegment::index(*step_index);
-                    false
+    ) -> Vec<SourcePathSegment> {
+        use SourcePathSegment::Index;
+
+        if let Some(origin) = self
+            .expanded_step_origins
+            .get(block)
+            .and_then(|origins| origins.get(index))
+        {
+            let (mut path, indices) = match origin {
+                StepSourceOrigin::AuthoredCheck { indices } => (block.to_vec(), indices),
+                StepSourceOrigin::FlowDefinition { name, indices } => {
+                    (flow_steps_path(name), indices)
                 }
-                Some(StepSourceOrigin::FlowDefinition { name, step_index }) => {
-                    identity_path = vec![
-                        SourcePathSegment::key("flows"),
-                        SourcePathSegment::key(name),
-                        SourcePathSegment::key("steps"),
-                        SourcePathSegment::index(*step_index),
-                    ];
-                    authored_value_path = identity_path.clone();
-                    authored_value_path.extend_from_slice(&value_path[with_index..]);
-                    true
-                }
-                None if step.flow.is_some() => return None,
-                None => false,
             };
-        let (field, expected) = if flow_definition {
-            // Expanded ids are namespaced at each invocation, while `uses:`
-            // remains byte-identical to the flow definition. The stable path
-            // plus scalar equality proves the definition-site identity.
-            ("uses", step.uses.as_deref()?)
-        } else if let Some(id) = step.id.as_deref() {
+            for (depth, index) in indices.iter().enumerate() {
+                if depth > 0 {
+                    path.push(SourcePathSegment::key("steps"));
+                }
+                path.push(Index(*index));
+            }
+            return path;
+        }
+
+        if let Some(origin) = &step.flow {
+            let mut path = flow_steps_path(&origin.name);
+            path.push(Index(origin.inner_index as usize));
+            // A lifecycle or loop expansion may not carry a full authored
+            // coordinate. Use the flow name, but only use the index if it
+            // still identifies this action.
+            if !self.step_matches(&path, step) {
+                path.pop();
+            }
+            return path;
+        }
+        let mut path = block.to_vec();
+        path.push(Index(index));
+        path
+    }
+
+    pub(crate) fn step_matches(&self, path: &[SourcePathSegment], step: &Step) -> bool {
+        let identity = if let Some(id) = step.id.as_deref().filter(|_| step.flow.is_none()) {
             ("id", id)
         } else if let Some(uses) = step.uses.as_deref() {
             ("uses", uses)
+        } else if let Some(call) = step.call.as_deref() {
+            ("call", call)
         } else {
-            ("call", step.call.as_deref()?)
+            return false;
         };
-        identity_path.push(SourcePathSegment::key(field));
-        self.scalar_location(&identity_path, expected)?;
-        self.scalar_location(&authored_value_path, raw)
+        let mut path = path.to_vec();
+        path.push(SourcePathSegment::key(identity.0));
+        self.scalar_location(&path, identity.1).is_some()
     }
 
     pub(crate) fn assertion_location(

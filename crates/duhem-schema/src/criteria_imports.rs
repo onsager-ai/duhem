@@ -155,7 +155,7 @@ pub(crate) fn compose(path: &Path, def: &mut VerificationDefinition) -> Result<(
         });
         criteria.extend(fragment.criteria);
     }
-    source_map.finish_imports(std::mem::take(&mut def.source_map), sources);
+    source_map.finish_imports(path, std::mem::take(&mut def.source_map), sources);
     def.source_map = source_map;
     criteria.append(&mut def.criteria);
     def.criteria = criteria;

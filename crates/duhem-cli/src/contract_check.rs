@@ -26,33 +26,41 @@ pub(crate) fn field_errors(def: &VerificationDefinition) -> Vec<String> {
     let mut errs = Vec::new();
     for block in duhem_schema::step_walk::step_blocks(def) {
         for (index, step) in block.steps.iter().enumerate() {
-            let mut site = block.step_site(index);
-            if let Some(file) = block.criteria_import_path(def) {
-                let source = block
-                    .location(def, index, "uses")
-                    .map(|at| format!("{}:{}:{}", file.display(), at.line, at.column))
-                    .unwrap_or_else(|| file.display().to_string());
-                site = format!("{source}: {site}");
-            }
-            check_step(step, &site, &mut errs);
+            let base_site = block.step_site(index);
+            let file = block.source_path(def, index);
+            let site_at = |fields: &[&str]| {
+                let Some(file) = file else {
+                    return base_site.clone();
+                };
+                let location = block
+                    .location(def, index, fields)
+                    .or_else(|| block.location(def, index, &["uses"]));
+                match location {
+                    Some(at) => {
+                        format!("{}:{}:{}: {base_site}", file.display(), at.line, at.column)
+                    }
+                    None => format!("{}: {base_site}", file.display()),
+                }
+            };
+            check_step(step, &site_at, &mut errs);
+            let with_site = if file.is_some() {
+                site_at(&["with"])
+            } else {
+                block
+                    .location(def, index, &["with"])
+                    .map(|at| format!("{base_site} at {}:{}", at.line, at.column))
+                    .unwrap_or(base_site)
+            };
             if step.uses.as_deref() == Some("api/poll")
                 && let serde_yml::Value::Mapping(with) = &step.with
                 && let Some(until) = with.get(serde_yml::Value::String("until".into()))
                 && !matches!(until, serde_yml::Value::Mapping(_))
             {
-                let location = block
-                    .location(def, index, "with")
-                    .map(|at| format!(" at {}:{}", at.line, at.column))
-                    .unwrap_or_default();
                 errs.push(format!(
-                    "{site}{location}: `api/poll` field `until` must be a mapping with fields `status`, `path`, `equals`, `matches`, `exists`, or `gte`"
+                    "{with_site}: `api/poll` field `until` must be a mapping with fields `status`, `path`, `equals`, `matches`, `exists`, or `gte`"
                 ));
             }
-            let location = block
-                .location(def, index, "with")
-                .map(|at| format!(" at {}:{}", at.line, at.column))
-                .unwrap_or_default();
-            check_field_source(step, &site, &location, &mut errs);
+            check_field_source(step, &with_site, &mut errs);
         }
     }
     for (ci, c) in def.criteria.iter().enumerate() {
@@ -99,7 +107,7 @@ fn check_judgment(c: &duhem_schema::Criterion, ch: &duhem_schema::Check, errs: &
     }
 }
 
-fn check_step(s: &Step, site: &str, errs: &mut Vec<String>) {
+fn check_step(s: &Step, site_at: &dyn Fn(&[&str]) -> String, errs: &mut Vec<String>) {
     let Some(uses) = s.uses.as_deref() else {
         return;
     };
@@ -113,6 +121,7 @@ fn check_step(s: &Step, site: &str, errs: &mut Vec<String>) {
             let Some(k) = key.as_str() else { continue };
             match contract.with.iter().find(|f| f.name == k) {
                 None => {
+                    let site = site_at(&["with", k]);
                     let valid: Vec<&str> = contract.with.iter().map(|f| f.name).collect();
                     errs.push(format!(
                         "{site}: `{uses}` has no `with:` field `{k}` (valid: {})",
@@ -133,6 +142,7 @@ fn check_step(s: &Step, site: &str, errs: &mut Vec<String>) {
                         .filter(|v| !duhem_schema::expr::is_expression(v))
                         .filter(|v| !f.enum_values.contains(v))
                     {
+                        let site = site_at(&["with", k]);
                         errs.push(format!(
                             "{site}: `{uses}` field `{k}` = `{v}` is not valid (one of: {})",
                             f.enum_values.join(", ")
@@ -148,6 +158,7 @@ fn check_step(s: &Step, site: &str, errs: &mut Vec<String>) {
     if !contract.outputs.is_empty() {
         for (local, field) in &s.outputs {
             if !contract.outputs.contains(&field.as_str()) {
+                let site = site_at(&["outputs", local]);
                 errs.push(format!(
                     "{site}: `{uses}` produces no output `{field}` (bound as `{local}`; valid: {})",
                     contract.outputs.join(", ")
@@ -157,11 +168,11 @@ fn check_step(s: &Step, site: &str, errs: &mut Vec<String>) {
     }
 }
 
-fn check_field_source(s: &Step, site: &str, location: &str, errs: &mut Vec<String>) {
+fn check_field_source(s: &Step, site: &str, errs: &mut Vec<String>) {
     if matches!(s.uses.as_deref(), Some("ui/extract" | "ui/assert-element"))
         && let Err(error) = duhem_actions::validate_field_source(s.uses_name(), &s.with)
     {
-        errs.push(format!("{site}{location}: `{}` {error}", s.uses_name()));
+        errs.push(format!("{site}: `{}` {error}", s.uses_name()));
     }
 }
 

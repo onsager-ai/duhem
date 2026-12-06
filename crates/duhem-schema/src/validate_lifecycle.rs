@@ -277,9 +277,11 @@ pub(crate) fn validate_nested_lifecycle_block_in_loop(
 ) -> HashMap<String, HashSet<String>> {
     let mut own: HashMap<String, HashSet<String>> = HashMap::new();
     for (idx, step) in steps.iter().enumerate() {
+        let start = errs.len();
         let step_name = step_label(step, idx);
-        let mut step_path = source_path_prefix.to_vec();
-        step_path.push(SourcePathSegment::index(idx));
+        let step_path = v
+            .source_map
+            .authored_step_path(source_path_prefix, idx, step);
 
         // A step's own `as:` binding (if it's itself a `for_each:`
         // wrapper) always wins for resolving *its own* `if:`/`with:`;
@@ -385,6 +387,7 @@ pub(crate) fn validate_nested_lifecycle_block_in_loop(
                 own.insert(id.to_string(), effective_outputs(step, outputs_for));
             }
         }
+        v.source_map.tag_step_errors(&mut errs[start..], &step_path);
     }
     own
 }

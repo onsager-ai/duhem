@@ -27,3 +27,6 @@ jobs:
         with:
           python-version: '3.13'
       - run: cargo test -p duhem-runtime --test owned_processes
+      - name: Reject rooted-relative verification paths on Windows
+        if: runner.os == 'Windows'
+        run: cargo test -p duhem-schema --lib manifest_path::tests

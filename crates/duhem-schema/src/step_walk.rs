@@ -1,6 +1,6 @@
 //! Shared enumeration for rules that apply to every authored step block.
 
-use crate::source::SourcePathSegment as Segment;
+use crate::source::{SourceMap, SourcePathSegment as Segment};
 use crate::{Check, SourceLocation, Step, VerificationDefinition};
 
 /// A step-bearing block and its diagnostic context. Only check bodies carry
@@ -13,6 +13,7 @@ pub struct StepBlock<'a> {
     /// rather than a root list of the definition.
     pub nested: bool,
     pub(crate) path: Vec<Segment>,
+    authored_parent: Option<Vec<Segment>>,
 }
 
 impl StepBlock<'_> {
@@ -22,12 +23,25 @@ impl StepBlock<'_> {
         format!("{}{separator} step {index}", self.site)
     }
 
-    /// Source fragment when this block was imported.
-    pub fn criteria_import_path<'a>(
+    pub(crate) fn authored_path(
+        &self,
+        definition: &VerificationDefinition,
+        index: usize,
+    ) -> Vec<Segment> {
+        let block = self.authored_parent.as_deref().unwrap_or(&self.path);
+        definition
+            .source_map
+            .authored_step_path(block, index, &self.steps[index])
+    }
+
+    /// Source of this step in a composed verification.
+    pub fn source_path<'a>(
         &self,
         definition: &'a VerificationDefinition,
+        index: usize,
     ) -> Option<&'a std::path::Path> {
-        definition.source_map.imported_path_for_node(&self.path)
+        let path = self.authored_path(definition, index);
+        definition.source_map.file_for_node(&path)
     }
 
     /// Authored location of a step field, when retained by the loader.
@@ -35,24 +49,10 @@ impl StepBlock<'_> {
         &self,
         definition: &VerificationDefinition,
         index: usize,
-        field: &str,
+        fields: &[&str],
     ) -> Option<SourceLocation> {
-        let mut path = self.path.clone();
-        path.extend([Segment::index(index), Segment::key(field)]);
-        if let [
-            Segment::Key(_),
-            Segment::Index(criterion),
-            Segment::Key(_),
-            Segment::Index(check),
-            Segment::Key(body),
-        ] = self.path.as_slice()
-            && body == "steps"
-            && field == "with"
-        {
-            return definition
-                .source_map
-                .check_step_with_location(*criterion, *check, index);
-        }
+        let mut path = self.authored_path(definition, index);
+        path.extend(fields.iter().map(|field| Segment::key(*field)));
         definition.source_map.node_location(&path)
     }
 }
@@ -71,7 +71,8 @@ pub fn step_blocks(definition: &VerificationDefinition) -> Vec<StepBlock<'_>> {
             phase.into(),
             vec![Segment::key(phase)],
             None,
-            false,
+            None,
+            &definition.source_map,
             &mut blocks,
         );
     }
@@ -89,7 +90,8 @@ pub fn step_blocks(definition: &VerificationDefinition) -> Vec<StepBlock<'_>> {
                     Segment::key(field),
                 ],
                 None,
-                false,
+                None,
+                &definition.source_map,
                 &mut blocks,
             );
         }
@@ -108,7 +110,8 @@ pub fn step_blocks(definition: &VerificationDefinition) -> Vec<StepBlock<'_>> {
                 format!("{label} {phase}"),
                 path,
                 None,
-                false,
+                None,
+                &definition.source_map,
                 &mut blocks,
             );
         }
@@ -131,7 +134,15 @@ pub fn step_blocks(definition: &VerificationDefinition) -> Vec<StepBlock<'_>> {
                 } else {
                     format!("{label} {phase}")
                 };
-                collect(steps, site, path, body.then_some(check), false, &mut blocks);
+                collect(
+                    steps,
+                    site,
+                    path,
+                    body.then_some(check),
+                    None,
+                    &definition.source_map,
+                    &mut blocks,
+                );
             }
         }
     }
@@ -143,9 +154,11 @@ fn collect<'a>(
     site: String,
     path: Vec<Segment>,
     check: Option<&'a Check>,
-    nested: bool,
+    authored_parent: Option<Vec<Segment>>,
+    source_map: &SourceMap,
     blocks: &mut Vec<StepBlock<'a>>,
 ) {
+    let source_block = authored_parent.as_deref().unwrap_or(&path);
     for (index, step) in steps.iter().enumerate() {
         let nested = if step.for_each_body.is_empty() {
             step.steps.as_deref().unwrap_or(&[])
@@ -155,14 +168,25 @@ fn collect<'a>(
         if !nested.is_empty() {
             let mut nested_path = path.clone();
             nested_path.extend([Segment::index(index), Segment::key("steps")]);
-            collect(nested, site.clone(), nested_path, check, true, blocks);
+            let mut nested_source = source_map.authored_step_path(source_block, index, step);
+            nested_source.push(Segment::key("steps"));
+            collect(
+                nested,
+                site.clone(),
+                nested_path,
+                check,
+                Some(nested_source),
+                source_map,
+                blocks,
+            );
         }
     }
     blocks.push(StepBlock {
         steps,
         site,
         check,
-        nested,
+        nested: authored_parent.is_some(),
+        authored_parent,
         path,
     });
 }

@@ -17,21 +17,23 @@ pub(super) fn validate_check(
         setup_outputs,
         outputs_for,
     } = *definition;
-    let check_steps: Vec<(&Step, Option<&str>)> = ch
-        .steps
-        .iter()
-        .flat_map(|s| {
-            std::iter::once((s, None)).chain(
-                (if s.for_each_body.is_empty() {
-                    s.steps.as_deref().unwrap_or(&[])
-                } else {
-                    &s.for_each_body
-                })
-                .iter()
-                .map(move |body| (body, s.as_binding.as_deref())),
-            )
-        })
-        .collect();
+    let step_block = crate::source::check_path(criterion_index, check_index, "steps");
+    let mut check_steps = Vec::new();
+    for (index, step) in ch.steps.iter().enumerate() {
+        let origin = source_map.authored_step_path(&step_block, index, step);
+        let body = if step.for_each_body.is_empty() {
+            step.steps.as_deref().unwrap_or(&[])
+        } else {
+            &step.for_each_body
+        };
+        let mut nested = origin.clone();
+        nested.push(SourcePathSegment::key("steps"));
+        check_steps.push((step, None, origin));
+        for (index, body_step) in body.iter().enumerate() {
+            let origin = source_map.authored_step_path(&nested, index, body_step);
+            check_steps.push((body_step, step.as_binding.as_deref(), origin));
+        }
+    }
     let source_context_matches =
         source_map.check_context_matches(criterion_index, &c.id, check_index, &ch.id);
     if let Err(error) = ch.worst_case_step_count() {
@@ -56,7 +58,8 @@ pub(super) fn validate_check(
     let mut step_outputs: HashMap<&str, HashSet<String>> = HashMap::new();
     let mut seen_step_ids: HashSet<&str> = HashSet::new();
 
-    for &(s, _) in &check_steps {
+    for (s, _, origin) in &check_steps {
+        let start = errs.len();
         if let Some(id) = &s.id {
             if !seen_step_ids.insert(id.as_str()) {
                 errs.push(ValidationError::DuplicateStepId {
@@ -77,6 +80,7 @@ pub(super) fn validate_check(
                 step_outputs.insert(id.as_str(), outputs);
             }
         }
+        source_map.tag_step_errors(&mut errs[start..], origin);
     }
 
     // Declared but not check-body-addressable (#441 Part B) — see
@@ -128,7 +132,8 @@ pub(super) fn validate_check(
     // resolves like an undeclared step. Same resolver as assertions.
     let mut earlier_outputs: HashMap<&str, HashSet<String>> = HashMap::new();
     let mut seen_groups: HashSet<u32> = HashSet::new();
-    for (idx, &(s, active_loop)) in check_steps.iter().enumerate() {
+    for (idx, &(s, active_loop, ref origin)) in check_steps.iter().enumerate() {
+        let start = errs.len();
         if matches!(
             s.uses.as_deref(),
             Some("api/observe" | "ui/observe-console")
@@ -151,11 +156,13 @@ pub(super) fn validate_check(
             });
         }
         if let StepCondition::Expr(expr) = &s.condition {
-            let mut path = crate::source::check_path(criterion_index, check_index, "steps");
-            path.push(SourcePathSegment::index(idx));
-            path.push(SourcePathSegment::key("if"));
-            let location = source_context_matches
-                .then(|| source_map.scalar_location(&path, &expr.raw))
+            let location = source_map
+                .step_matches(origin, s)
+                .then(|| {
+                    let mut path = origin.clone();
+                    path.push(SourcePathSegment::key("if"));
+                    source_map.scalar_location(&path, &expr.raw)
+                })
                 .flatten();
             let condition_scope = PathScope {
                 step_outputs: &earlier_outputs,
@@ -193,6 +200,7 @@ pub(super) fn validate_check(
         {
             earlier_outputs.insert(id, outputs.clone());
         }
+        source_map.tag_step_errors(&mut errs[start..], origin);
     }
 
     // A browser session is acquired state, not an inline fixture. Only
@@ -299,7 +307,8 @@ pub(super) fn validate_check(
     // the action as a literal `$...` string (#134). Walk every string
     // scalar in the (untyped) `with:` tree and resolve its references
     // against the same scope.
-    for (idx, &(s, active_loop)) in check_steps.iter().enumerate() {
+    for (idx, &(s, active_loop, ref origin)) in check_steps.iter().enumerate() {
+        let start = errs.len();
         if let Some(expr) = &s.for_each {
             walk_checkable_paths(&expr.parsed, &mut |p, arity| {
                 check_path(
@@ -322,24 +331,15 @@ pub(super) fn validate_check(
         let site = RefSite::StepWith {
             step: step_label(s, idx),
         };
-        let mut source_path = crate::source::check_path(criterion_index, check_index, "steps");
-        source_path.push(SourcePathSegment::index(idx));
+        let authored = source_map.step_matches(origin, s);
+        let mut source_path = origin.clone();
         source_path.push(SourcePathSegment::key("with"));
         crate::source::walk_with_strings(&s.with, &mut source_path, &mut |raw, path| {
             if crate::expr::is_expression(raw)
                 && let Err(error) = crate::expr::parse(raw)
             {
-                let location = source_context_matches
-                    .then(|| {
-                        source_map.step_with_location(
-                            s,
-                            criterion_index,
-                            check_index,
-                            idx,
-                            path,
-                            raw,
-                        )
-                    })
+                let location = authored
+                    .then(|| source_map.scalar_location(path, raw))
                     .flatten();
                 errs.push(ValidationError::InvalidWithExpression {
                     raw: raw.to_string(),
@@ -350,14 +350,13 @@ pub(super) fn validate_check(
             }
         });
         crate::source::walk_with_refs(&s.with, &mut source_path, &mut |expr, raw, path| {
-            let location = source_context_matches
-                .then(|| {
-                    source_map.step_with_location(s, criterion_index, check_index, idx, path, raw)
-                })
+            let location = authored
+                .then(|| source_map.scalar_location(path, raw))
                 .flatten();
             walk_checkable_paths(expr, &mut |p, arity| {
                 check_path(&scope, p, arity, raw, &site, location, errs);
             });
         });
+        source_map.tag_step_errors(&mut errs[start..], origin);
     }
 }

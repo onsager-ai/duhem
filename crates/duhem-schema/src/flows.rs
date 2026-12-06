@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assertion::Assertion;
 use crate::includes::MAX_INCLUDE_DEPTH;
-use crate::source::StepSourceOrigin;
+use crate::source::{SourceMap, SourcePathSegment as Segment, StepSourceOrigin, check_path};
 use crate::step::{ExpandedFlowOrigin, FlowCleanup, Step, StepCondition, StepGroupFrame};
 use crate::step_groups;
 use crate::verification::{Flow, FlowCatalog, InputDecl, InputType, VerificationDefinition};
@@ -74,8 +74,7 @@ pub(crate) fn validate_and_expand(definition: &mut VerificationDefinition) -> Re
                 *session = rewrite_string(session, &expanded.projections);
             }
             definition.source_map.record_expanded_step_origins(
-                criterion_index,
-                check_index,
+                check_path(criterion_index, check_index, "steps"),
                 expanded.origins,
             );
         }
@@ -93,7 +92,7 @@ pub(crate) fn validate_and_expand(definition: &mut VerificationDefinition) -> Re
     //
     // A direct (non-`for_each`) `call:` step in a lifecycle block
     // (#526) gets the same treatment as a check's own `steps:` list:
-    // `expand_lifecycle_calls_in_list` splices the flow's flattened
+    // `expand_lifecycle_list` splices the flow's flattened
     // body inline, in place of the call step, before `for_each`
     // bodies in the same list are expanded — so a `for_each:` step
     // later in the block already sees any earlier direct call's
@@ -102,38 +101,46 @@ pub(crate) fn validate_and_expand(definition: &mut VerificationDefinition) -> Re
     // every `for_each` body within it) so invocation ordinals stay
     // globally unique, matching check-step flow expansion.
     let mut lifecycle_counter = 0usize;
-    let leaf_projections = expand_lifecycle_calls_in_list(
+    let sources = &mut definition.source_map;
+    let leaf_projections = expand_lifecycle_list(
         &mut definition.setup,
         &catalog,
-        "setup",
         &mut lifecycle_counter,
+        sources,
+        vec![Segment::key("setup")],
     );
-    expand_for_each_in_list(&mut definition.setup, &catalog, &mut lifecycle_counter);
-    expand_lifecycle_calls_in_list(
+    expand_lifecycle_list(
         &mut definition.teardown,
         &catalog,
-        "setup",
         &mut lifecycle_counter,
+        sources,
+        vec![Segment::key("teardown")],
     );
-    expand_for_each_in_list(&mut definition.teardown, &catalog, &mut lifecycle_counter);
-    for criterion in &mut definition.criteria {
+    for (ci, criterion) in definition.criteria.iter_mut().enumerate() {
+        let criterion_path = |phase| {
+            vec![
+                Segment::key("criteria"),
+                Segment::index(ci),
+                Segment::key(phase),
+            ]
+        };
         rewrite_seed(&mut criterion.session, &leaf_projections);
         let mut seed_projections = leaf_projections.clone();
-        seed_projections.extend(expand_lifecycle_calls_in_list(
+        seed_projections.extend(expand_lifecycle_list(
             &mut criterion.setup,
             &catalog,
-            "setup",
             &mut lifecycle_counter,
+            sources,
+            criterion_path("setup"),
         ));
-        expand_for_each_in_list(&mut criterion.setup, &catalog, &mut lifecycle_counter);
-        expand_lifecycle_calls_in_list(
+        expand_lifecycle_list(
             &mut criterion.teardown,
             &catalog,
-            "setup",
             &mut lifecycle_counter,
+            sources,
+            criterion_path("teardown"),
         );
-        expand_for_each_in_list(&mut criterion.teardown, &catalog, &mut lifecycle_counter);
-        for check in &mut criterion.checks {
+        for (hi, check) in criterion.checks.iter_mut().enumerate() {
             rewrite_seed(&mut check.session, &seed_projections);
             if let Some(named) = &mut check.sessions {
                 for expression in named.values_mut().flatten() {
@@ -144,13 +151,13 @@ pub(crate) fn validate_and_expand(definition: &mut VerificationDefinition) -> Re
                     .expect("projection preserves expression syntax");
                 }
             }
-            let setup_projections = expand_lifecycle_calls_in_list(
+            let setup_projections = expand_lifecycle_list(
                 &mut check.setup,
                 &catalog,
-                "setup",
                 &mut lifecycle_counter,
+                sources,
+                check_path(ci, hi, "setup"),
             );
-            expand_for_each_in_list(&mut check.setup, &catalog, &mut lifecycle_counter);
             // Check-body consumers may read declared outputs from process
             // actions in their own setup (#579). Keep ordinary setup outputs
             // out of scope; validation enforces that distinction after these
@@ -159,13 +166,13 @@ pub(crate) fn validate_and_expand(definition: &mut VerificationDefinition) -> Re
             for assertion in &mut check.assertions {
                 rewrite_assertion(assertion, &setup_projections);
             }
-            expand_lifecycle_calls_in_list(
+            expand_lifecycle_list(
                 &mut check.teardown,
                 &catalog,
-                "setup",
                 &mut lifecycle_counter,
+                sources,
+                check_path(ci, hi, "teardown"),
             );
-            expand_for_each_in_list(&mut check.teardown, &catalog, &mut lifecycle_counter);
             // A check's teardown is inside the scope opened by its setup, so
             // it can also consume that setup's declared flow outputs.
             rewrite_steps(&mut check.teardown, &setup_projections);
@@ -174,39 +181,21 @@ pub(crate) fn validate_and_expand(definition: &mut VerificationDefinition) -> Re
     Ok(())
 }
 
-/// Expand a direct (non-`for_each`) `call:` step in one lifecycle step
-/// list — leaf, criterion or check `setup:`/`teardown:` — into its flow's
-/// flattened steps, in place (#526).
-/// Reuses the same static expansion a check's `steps:` list gets
-/// (`expand_sequence`). `external_root` is the accessor lifecycle
-/// steps in *this* list actually publish their outputs to at runtime
-/// (`setup` for lifecycle blocks, or `steps` for check bodies) — never
-/// a flow's own body namespace, which is always `steps`.
-/// (§10.7) — so a call's declared `outputs:` project onto
-/// `$<external_root>.<call id>.outputs.<name>` and a later step in the
-/// same block can read them the way it already reads any other
-/// lifecycle step's output. Non-`call` steps, including `for_each:`
-/// steps (expanded separately by `expand_for_each_in_list`), pass
-/// through unchanged.
-fn expand_lifecycle_calls_in_list(
+/// Expand lifecycle calls and loop bodies, retaining their source coordinates
+/// and the `$setup` output projections consumed by enclosing scopes.
+fn expand_lifecycle_list(
     steps: &mut Vec<Step>,
     catalog: &FlowCatalog,
-    external_root: &str,
     counter: &mut usize,
+    sources: &mut SourceMap,
+    path: Vec<Segment>,
 ) -> BTreeMap<String, String> {
     let authored = std::mem::take(steps);
-    let expanded = expand_sequence(
-        authored,
-        catalog,
-        "",
-        None,
-        None,
-        &[],
-        external_root,
-        counter,
-    );
+    let expanded = expand_sequence(authored, catalog, "", None, None, &[], "setup", counter);
     *steps = expanded.steps;
     rewrite_steps(steps, &expanded.projections);
+    sources.record_expanded_step_origins(path, expanded.origins);
+    expand_for_each_in_list(steps, catalog, counter);
     expanded.projections
 }
 
@@ -369,6 +358,9 @@ fn expand_sequence(
                 }
                 inner.group.insert(0, frame.clone());
             }
+            for origin in &mut expanded.origins {
+                origin.prepend_group(current_flow, inner_index);
+            }
             result.steps.append(&mut expanded.steps);
             result.origins.append(&mut expanded.origins);
             result.projections.append(&mut expanded.projections);
@@ -396,10 +388,10 @@ fn expand_sequence(
             result.origins.push(match current_flow {
                 Some(name) => StepSourceOrigin::FlowDefinition {
                     name: name.to_string(),
-                    step_index: inner_index,
+                    indices: vec![inner_index],
                 },
                 None => StepSourceOrigin::AuthoredCheck {
-                    step_index: inner_index,
+                    indices: vec![inner_index],
                 },
             });
             continue;

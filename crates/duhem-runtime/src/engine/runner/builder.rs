@@ -98,6 +98,15 @@ impl Engine {
         self
     }
 
+    /// Preserve the source identity of the composed definition before selection.
+    pub fn with_definition_provenance(
+        mut self,
+        provenance: duhem_schema::DefinitionProvenance,
+    ) -> Self {
+        self.definition_provenance = Some(provenance);
+        self
+    }
+
     /// Attach a [`CheckFilter`]. With a filter set, checks for which
     /// `matches(criterion_id, check_id)` returns `false` are skipped
     /// entirely — no events, no verdict slot. Spec on issue #23.

@@ -1,15 +1,15 @@
 //! Path-discipline helpers shared by manifest loading and includes.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::manifest::LoadError;
 
 pub(crate) fn validate_glob_pattern(manifest: &Path, pattern: &str) -> Result<(), LoadError> {
     let candidate = Path::new(pattern);
-    if candidate.is_absolute()
+    if is_rooted(candidate)
         || candidate
             .components()
-            .any(|part| matches!(part, std::path::Component::ParentDir))
+            .any(|part| matches!(part, Component::ParentDir))
     {
         return Err(LoadError::UnconstrainedGlob {
             manifest: manifest.to_path_buf(),
@@ -24,7 +24,7 @@ pub(crate) fn is_under(root: &Path, candidate: &Path) -> bool {
 }
 
 pub(crate) fn validate_entry_path(manifest: &Path, entry: &Path) -> Result<(), LoadError> {
-    if entry.is_absolute() {
+    if is_rooted(entry) {
         return Err(LoadError::AbsolutePath {
             manifest: manifest.to_path_buf(),
             entry: entry.to_path_buf(),
@@ -32,7 +32,7 @@ pub(crate) fn validate_entry_path(manifest: &Path, entry: &Path) -> Result<(), L
     }
     if entry
         .components()
-        .any(|part| matches!(part, std::path::Component::ParentDir))
+        .any(|part| matches!(part, Component::ParentDir))
     {
         return Err(LoadError::PathEscape {
             manifest: manifest.to_path_buf(),
@@ -40,6 +40,25 @@ pub(crate) fn validate_entry_path(manifest: &Path, entry: &Path) -> Result<(), L
         });
     }
     Ok(())
+}
+
+fn is_rooted(path: &Path) -> bool {
+    path.has_root() || matches!(path.components().next(), Some(Component::Prefix(_)))
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_paths_that_can_change_the_windows_join_root() {
+        for entry in ["/pack.yml", r"\pack.yml", "C:pack.yml"] {
+            assert!(matches!(
+                validate_entry_path(Path::new("leaf.yml"), Path::new(entry)),
+                Err(LoadError::AbsolutePath { .. })
+            ));
+        }
+    }
 }
 
 /// Best-effort canonicalization for identity and containment checks.

@@ -76,6 +76,7 @@ pub struct Engine {
     /// #302). Set via [`Engine::with_definition_source`]; `None` records
     /// no snapshot.
     definition_source: Option<String>,
+    definition_provenance: Option<duhem_schema::DefinitionProvenance>,
     /// Optional check-level filter (spec on issue #23). When set, only
     /// matching checks execute; non-matching checks are skipped with
     /// no evidence emission.
@@ -175,6 +176,7 @@ impl Engine {
             viewport: None,
             definition_path: None,
             definition_source: None,
+            definition_provenance: None,
             filter: None,
             run_native: true,
             native_only_vacuous_body: false,
@@ -336,7 +338,10 @@ impl Engine {
         } = &mut started
         {
             *inconclusive_policy = Some(self.inconclusive_policy);
-            *definition_provenance = def.definition_provenance();
+            *definition_provenance = self
+                .definition_provenance
+                .clone()
+                .or_else(|| def.definition_provenance());
         }
         writer.append(started).await?;
 
@@ -1549,6 +1554,7 @@ criteria:
             viewport: None,
             definition_path: None,
             definition_source: None,
+            definition_provenance: None,
             filter: None,
             run_native: true,
             native_only_vacuous_body: false,

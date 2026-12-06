@@ -44,7 +44,7 @@ pub enum ValidationError {
     UnresolvedCriteriaImports,
 
     #[error("{error}")]
-    InCriteriaImport {
+    AtSource {
         path: std::path::PathBuf,
         location: Option<SourceLocation>,
         error: Box<ValidationError>,
@@ -430,23 +430,26 @@ pub enum ValidationError {
 }
 
 impl ValidationError {
-    pub(crate) fn in_criteria_import(
+    pub(crate) fn at_source(
         self,
         path: &std::path::Path,
         fallback: Option<SourceLocation>,
     ) -> Self {
+        if self.source_path().is_some() {
+            return self;
+        }
         let location = self.location().or(fallback);
-        Self::InCriteriaImport {
+        Self::AtSource {
             path: path.to_path_buf(),
             location,
             error: Box::new(self),
         }
     }
 
-    /// Source file for a diagnostic authored in a criteria import.
+    /// Source file for a diagnostic in a composed definition.
     pub fn source_path(&self) -> Option<&std::path::Path> {
         match self {
-            Self::InCriteriaImport { path, .. } => Some(path),
+            Self::AtSource { path, .. } => Some(path),
             _ => None,
         }
     }
@@ -454,7 +457,7 @@ impl ValidationError {
     /// Exact source position of the offending scalar, when proven.
     pub fn location(&self) -> Option<SourceLocation> {
         match self {
-            Self::InCriteriaImport { location, .. }
+            Self::AtSource { location, .. }
             | Self::InvalidWithExpression { location, .. }
             | Self::UnresolvedStepRef { location, .. }
             | Self::UnresolvedStepOutput { location, .. }

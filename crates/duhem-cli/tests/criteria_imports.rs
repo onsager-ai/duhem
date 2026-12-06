@@ -18,7 +18,7 @@ fn cli(cwd: &Path) -> Command {
         .env_remove("DUHEM_HUB_URL")
         .env_remove("DUHEM_SERVER_TOKEN")
         .env_remove("DUHEM_PARENT_RUN_ID")
-        .env_remove("DUHEM_CHILD_DB_PATH");
+        .env_remove("DUHEM_PARENT_DB_PATH");
     command
 }
 
@@ -71,6 +71,181 @@ criteria:
         );
     }
     assert!(!cwd.join("run.db").exists());
+}
+
+#[test]
+fn expanded_steps_report_their_authored_file_and_line() {
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path();
+    for (action, inside, after, inside_error, after_error) in [
+        (
+            "ui/assert-element",
+            "locator: $pages.app.inside, expected: visible",
+            "locator: $pages.app.after, expected: visible",
+            "unknown page locator `$pages.app.inside`",
+            "unknown page locator `$pages.app.after`",
+        ),
+        (
+            "cli/invoke",
+            "command: 'true', bad_inside: true",
+            "command: 'true', bad_after: true",
+            "no `with:` field `bad_inside`",
+            "no `with:` field `bad_after`",
+        ),
+    ] {
+        let leaf = format!(
+            "\
+verification: Bound flows
+includes: [{{ criteria: shared.yml }}]
+flows:
+  shared_flow:
+    steps:
+      - uses: cli/invoke
+        with: {{ command: 'true' }}
+      - uses: {action}
+        with: {{ {inside} }}
+criteria: []
+"
+        );
+        for phase in ["steps", "setup"] {
+            let fragment = format!(
+                "\
+criteria:
+  - id: SH-1
+    description: An action from a flow precedes an authored check step.
+    checks:
+      - id: SH-1.1
+        {phase}:
+          - call: shared_flow
+          - uses: {action}
+            with: {{ {after} }}
+        assertions: ['true']
+"
+            );
+            std::fs::write(cwd.join("leaf.yml"), &leaf).unwrap();
+            std::fs::write(cwd.join("shared.yml"), &fragment).unwrap();
+            for args in [
+                &["validate", "leaf.yml"][..],
+                &["resolve", "leaf.yml", "--format", "json"],
+                &["run", "--file", "leaf.yml", "--no-live", "--db", "run.db"],
+            ] {
+                let output = cli(cwd).args(args).output().unwrap();
+                let message = format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                for (file, source, field, problem) in [
+                    ("leaf.yml", &leaf, inside, inside_error),
+                    ("shared.yml", &fragment, after, after_error),
+                ] {
+                    let line = source
+                        .lines()
+                        .position(|line| line.contains(field))
+                        .unwrap()
+                        + 1;
+                    let location = format!("{file}:{line}:");
+                    let diagnostics: Vec<_> = message
+                        .lines()
+                        .filter(|line| line.contains(problem))
+                        .collect();
+                    assert!(!diagnostics.is_empty(), "{message}");
+                    assert!(
+                        diagnostics.iter().all(|line| line.contains(&location)),
+                        "expected {location} for {problem}: {message}"
+                    );
+                }
+            }
+            assert!(!cwd.join("run.db").exists());
+        }
+    }
+}
+
+#[tokio::test]
+async fn definition_provenance_precedes_native_filtering_and_sharding() {
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path();
+    let command = serde_json::to_string(env!("CARGO_BIN_EXE_duhem")).unwrap();
+    std::fs::write(
+        cwd.join("leaf.yml"),
+        format!(
+            "\
+verification: Imported criterion with native verification
+includes: [{{ criteria: shared.yml }}]
+native:
+  - id: version
+    command: [{command}, --version]
+criteria: []
+"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        cwd.join("shared.yml"),
+        "\
+criteria:
+  - id: SH-1
+    description: The shared assertion passes.
+    checks: [{ id: SH-1.1, assertions: ['true'] }]
+",
+    )
+    .unwrap();
+    let resolved = cli(cwd)
+        .args(["resolve", "leaf.yml", "--format", "json"])
+        .output()
+        .unwrap();
+    assert_success(&resolved);
+    let resolved: Value = serde_json::from_slice(&resolved.stdout).unwrap();
+    let expected = &resolved["verifications"][0]["definition_provenance"];
+    assert!(expected["definition_digest"].is_string(), "{resolved}");
+
+    let mut native_shards = 0;
+    for (name, selection) in [
+        ("full", &[][..]),
+        ("filtered", &["--filter", "SH-1"]),
+        ("shard-one", &["--shard", "1/2"]),
+        ("shard-two", &["--shard", "2/2"]),
+    ] {
+        let db = cwd.join(format!("{name}.db"));
+        let output = cli(cwd)
+            .env("DUHEM_RUN_ID", "criteria-imports-native")
+            .args(["run", "--file", "leaf.yml", "--no-live", "--db"])
+            .arg(&db)
+            .args(selection)
+            .output()
+            .unwrap();
+        assert_success(&output);
+        let store = SqliteStore::open(db).await.unwrap();
+        let runs = store.list_runs().await.unwrap();
+        let origin = name.starts_with("shard-").then_some(RunOrigin::Shard);
+        let runs: Vec<_> = runs
+            .iter()
+            .filter(|run| run.lineage.origin == origin)
+            .collect();
+        assert_eq!(runs.len(), 1, "{name}");
+        let events = store.run_events(&runs[0].run_id).await.unwrap();
+        let EventPayload::RunStarted {
+            definition_provenance: Some(provenance),
+            ..
+        } = &events[0].payload
+        else {
+            panic!("missing definition provenance for {name}");
+        };
+        assert_eq!(
+            &serde_json::to_value(provenance).unwrap(),
+            expected,
+            "{name}"
+        );
+        let ran_native = events
+            .iter()
+            .any(|event| matches!(event.payload, EventPayload::NativeRunFinished { .. }));
+        match name {
+            "full" => assert!(ran_native),
+            "filtered" => assert!(!ran_native),
+            _ => native_shards += usize::from(ran_native),
+        }
+    }
+    assert_eq!(native_shards, 1);
 }
 
 #[tokio::test]

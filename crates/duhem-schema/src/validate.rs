@@ -116,12 +116,13 @@ fn validate_lowered(
     // resolve against the same effective leaf catalog.
     let mut preceding_lifecycle_outputs: HashMap<&str, HashSet<String>> = HashMap::new();
     for (idx, step) in v.setup.iter().enumerate() {
+        let start = errs.len();
         let step_name = step_label(step, idx);
-        let condition_path = [
-            SourcePathSegment::key("setup"),
-            SourcePathSegment::index(idx),
-            SourcePathSegment::key("if"),
-        ];
+        let step_path =
+            v.source_map
+                .authored_step_path(&[SourcePathSegment::key("setup")], idx, step);
+        let mut condition_path = step_path.clone();
+        condition_path.push(SourcePathSegment::key("if"));
         validate_lifecycle_condition(
             v,
             "setup",
@@ -130,11 +131,8 @@ fn validate_lowered(
             &preceding_lifecycle_outputs,
             &mut errs,
         );
-        let for_each_path = [
-            SourcePathSegment::key("setup"),
-            SourcePathSegment::index(idx),
-            SourcePathSegment::key("for_each"),
-        ];
+        let mut for_each_path = step_path.clone();
+        for_each_path.push(SourcePathSegment::key("for_each"));
         crate::validate_lifecycle::validate_for_each_source(
             v,
             "setup",
@@ -143,11 +141,8 @@ fn validate_lowered(
             &preceding_lifecycle_outputs,
             &mut errs,
         );
-        let mut source_path = vec![
-            SourcePathSegment::key("setup"),
-            SourcePathSegment::index(idx),
-            SourcePathSegment::key("with"),
-        ];
+        let mut source_path = step_path.clone();
+        source_path.push(SourcePathSegment::key("with"));
         check_with_expression_syntax(
             &step.with,
             &mut source_path,
@@ -194,17 +189,19 @@ fn validate_lowered(
         if let Some(id) = step.id.as_deref() {
             preceding_lifecycle_outputs.insert(id, effective_outputs(step, outputs_for));
         }
+        v.source_map.tag_step_errors(&mut errs[start..], &step_path);
     }
 
     let mut teardown_ids = HashSet::new();
     let mut preceding_teardown_outputs = setup_outputs.clone();
     for (idx, step) in v.teardown.iter().enumerate() {
+        let start = errs.len();
         let step_name = step_label(step, idx);
-        let condition_path = [
-            SourcePathSegment::key("teardown"),
-            SourcePathSegment::index(idx),
-            SourcePathSegment::key("if"),
-        ];
+        let step_path =
+            v.source_map
+                .authored_step_path(&[SourcePathSegment::key("teardown")], idx, step);
+        let mut condition_path = step_path.clone();
+        condition_path.push(SourcePathSegment::key("if"));
         validate_lifecycle_condition(
             v,
             "teardown",
@@ -213,11 +210,8 @@ fn validate_lowered(
             &preceding_teardown_outputs,
             &mut errs,
         );
-        let for_each_path = [
-            SourcePathSegment::key("teardown"),
-            SourcePathSegment::index(idx),
-            SourcePathSegment::key("for_each"),
-        ];
+        let mut for_each_path = step_path.clone();
+        for_each_path.push(SourcePathSegment::key("for_each"));
         crate::validate_lifecycle::validate_for_each_source(
             v,
             "teardown",
@@ -231,11 +225,8 @@ fn validate_lowered(
         {
             errs.push(ValidationError::DuplicateTeardownStepId { id: id.to_string() });
         }
-        let mut source_path = vec![
-            SourcePathSegment::key("teardown"),
-            SourcePathSegment::index(idx),
-            SourcePathSegment::key("with"),
-        ];
+        let mut source_path = step_path.clone();
+        source_path.push(SourcePathSegment::key("with"));
         check_with_expression_syntax(
             &step.with,
             &mut source_path,
@@ -281,6 +272,7 @@ fn validate_lowered(
         if let Some(id) = step.id.as_deref() {
             preceding_teardown_outputs.insert(id, effective_outputs(step, outputs_for));
         }
+        v.source_map.tag_step_errors(&mut errs[start..], &step_path);
     }
 
     let definition_scope = DefinitionScope {
@@ -473,8 +465,8 @@ fn validate_step_outputs(
     errs: &mut Vec<ValidationError>,
 ) {
     for block in crate::step_walk::step_blocks(v) {
-        let start = errs.len();
         for (index, step) in block.steps.iter().enumerate() {
+            let start = errs.len();
             let contract_outputs = step.uses.as_deref().map(outputs_for).unwrap_or_default();
             check_secret_paths(
                 step,
@@ -492,9 +484,9 @@ fn validate_step_outputs(
                     });
                 }
             }
+            v.source_map
+                .tag_step_errors(&mut errs[start..], &block.authored_path(v, index));
         }
-        v.source_map
-            .tag_import_node_errors(&mut errs[start..], &block.path);
     }
 }
 

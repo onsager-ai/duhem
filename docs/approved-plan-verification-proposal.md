@@ -14,11 +14,10 @@ configured scope before resolving the plan. The approval must cover that
 exact plan pin and its selected cases. A revised pin needs its own approval
 match.
 
-Ostrom owns the shared versioned case table and `planRef` format.
-The `plan-cases/v1` example is illustrative pending an exact approved
-revision of [Ostrom's proposal][ostrom-plan]. Duhem owns the receipt and
-its trust contract. The proposed Duhem coverage extension is
-`criterionDigest`.
+The [approved Ostrom revision][ostrom-plan] defines the shared
+`plan-ref/v1` and `plan-cases/v1` formats. The example below is illustrative.
+Duhem owns the receipt and its trust contract. The proposed Duhem coverage
+extension is `criterionDigest`.
 
 ```yaml
 version: plan-cases/v1
@@ -272,8 +271,7 @@ when the case requires them.
 
 ## Before implementation
 
-Pin the exact approved Ostrom revision for the case table and `planRef`
-definition when available, and confirm the receipt read contract with Ostrom.
+Confirm the receipt read contract with Ostrom.
 Obtain approval for this revised proposal before implementation. Confirm the
 canonical digest inputs and encoding, and independently review the named
 environment's settings and custody, workflow claims and allowed event and
@@ -283,6 +281,6 @@ job paths, deployment evidence method and deadline for each invocation.
 [store]: ../crates/duhem-evidence/src/store/mod.rs
 [events]: ../crates/duhem-evidence/src/event.rs
 [github-oidc]: https://docs.github.com/en/actions/reference/security/oidc
-[ostrom-plan]: https://github.com/onsager-ai/ostrom/pull/1109
+[ostrom-plan]: https://github.com/onsager-ai/ostrom/blob/fe6128453bb12ed5e85f1e9d3531bcc04b79628b/docs/lane-health-proposal.md
 [scope]: ../crates/duhem-summary/src/claim_scope.rs
 [spec]: duhem-spec.md#76-verdict

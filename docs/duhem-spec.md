@@ -2216,6 +2216,8 @@ For Semon, pilot the complete native-log → Push/Receive → publication and au
 
 Visual judgment needs full-frame/region observations, candidate/reference/diff artifacts, dimensions, declared thresholds, exact reviewed acceptance bindings and source/fixture/browser/font/viewport/theme provenance. Diagnostic screenshots alone are not visual assertions. [#573](https://github.com/onsager-ai/duhem/issues/573) is separate dashboard development tooling, not delivery of this product capability.
 
+Dashboard stat cards show a label, a number and at most one short comparison line in plain words. Do not repeat the number's inputs or show timestamps or time ranges inside cards; show the data time once per page. Keep visible card text to at most three rendered lines at 390 CSS px, and avoid internal terms. Follow the [shared UI aesthetics guidelines](https://github.com/onsager-ai/hayek/blob/main/briefs/2026-12-02-ui-aesthetics-guidelines.md).
+
 ### M4 — Performance + concurrency
 
 **Goal:** judge actual performance metrics and recovery behavior while preserving resource isolation.

@@ -7,16 +7,18 @@ The contract requires architecture review and approval before implementation.
 
 ## Pin the case and required checks
 
-The proposed versioned `planRef` explicitly names the product repository
+The versioned `planRef` explicitly names the product repository
 (`repo`), a repository-relative `docs/plans/` path, the full Git commit and
 the selected case IDs. Validate the named repository against the lane's
 configured scope before resolving the plan. The approval must cover that
 exact plan pin and its selected cases. A revised pin needs its own approval
 match.
 
-The plan declares the version once in the header of its machine-readable
-case table. Naming, version representation and encoding are pending joint
-review with Ostrom. This table contains one illustrative case.
+Ostrom's documentation will define the shared versioned case table and
+`planRef` format. Duhem will link to the approved immutable revision
+once it is available. Duhem defines the receipt and what it attests.
+This example is illustrative. The table version appears once in the
+header. The proposed Duhem coverage extension is `criterionDigest`.
 
 ```yaml
 version: plan-cases/v1
@@ -38,16 +40,21 @@ cases:
       maxAgeSeconds: 3600
 ```
 
+`plannedDate` is a UTC calendar date in `YYYY-MM-DD` form. The planning
+cutoff is the end of that UTC day, with the next day's 00:00 UTC as the
+exclusive boundary. The cutoff affects the plan schedule. The attempt
+deadline and Duhem verdict follow the verification rules below.
+
 The author maps the case to one criterion in a co-located Verification
-Definition (VD). The plan pins the path, criterion ID, approval baseline
-(`criterionDigest`), nonempty set of required check IDs and reviewed
-invocation. At execution, the verifier resolves the VD, imports and any
-manifest context from the immutable delivered source revision and records
-the exact executed VD revision in
-the receipt. The executed criterion must include every pinned check ID,
-and any additional applicable authored checks and required gates must
-pass as well. Missing pins, unresolved imports, duplicate IDs and ambiguous
-mappings leave a gap.
+Definition (VD). The plan pins the path, the ID of the criterion to
+execute (`verification.criterionId`), approval baseline
+(`criterionDigest`), reviewed invocation and a nonempty minimum set of
+check IDs (`requiredCheckIds`). At execution, the verifier resolves the
+VD, imports and any manifest context from the immutable delivered source
+revision and records the exact executed VD revision in the receipt. The
+executed criterion must include every pinned check ID, and any additional
+applicable authored checks and required gates must pass as well. Missing
+pins, unresolved imports, duplicate IDs and ambiguous mappings leave a gap.
 
 The approval baseline is a versioned digest of a canonical representation
 of the resolved criterion, the pinned checks' behavior including all
@@ -111,7 +118,8 @@ Insufficient or inconsistent binding leaves an explicit inconclusive gap.
 
 - At authenticated start, Duhem validates the case against its approved
   plan pin and the invocation against the case mapping. It records the
-  case, invocation and verified delivery and atomically allocates a
+  case, invocation, immutable invocation configuration and verified
+  delivery and atomically allocates a
   monotonically increasing sequence within that scope. Registration must
   succeed before execution.
   Retrying registration with the same invocation attempt identity and
@@ -157,11 +165,12 @@ filtering semantics][spec]
 
 Freshness follows matching delivery identity. A case making a live claim
 may set a `liveWindow` in its approved row. For the proposed
-`maxAgeSeconds` form, each observation needed for the live claim must have a
-verified UTC timestamp at or before the UTC evaluation time and an age
-within the window. Missing, future or expired observations leave a gap.
-Duhem makes the freshness decision at read time using when the subject
-was observed. Completion time records when verification finished.
+`maxAgeSeconds` form, each observation needed for the live claim must have an
+independently attested UTC time at or before the UTC evaluation time and
+an age within the window. The attestation binds the observation time to
+the observed delivery. Missing, future or expired observations leave a
+gap. Duhem makes the freshness decision at read time. Completion time
+records when verification finished.
 
 ## Read the receipt
 
@@ -175,6 +184,7 @@ control. The receipt carries no evidence payloads.
 | Content | Meaning |
 | --- | --- |
 | Contract version, plan repo/path/SHA/case ID and verification path/criterion ID/invocation ID | Match the approved case and reviewed invocation. |
+| Immutable invocation configuration or an immutable reference resolving to it | Identify the exact configuration used by the attempt, even without an evidence link. |
 | Executed VD repository and immutable revision, executed criterion digest, delivered source revision and applicable deployment or artifact ID and environment | Identify the actual verification inputs and subject. |
 | Immutable receipt identity for the registered attempt, attempt sequence, logical and applicable leaf run IDs, verifier and tool provenance, terminal completion time in UTC when available | Identify the authoritative attempt and when it finished. |
 | Criterion verdict, pinned and applicable check IDs with final outcomes, and applicable required gates | Explain eligibility and report absent, skipped or failed outcomes. |
@@ -182,8 +192,9 @@ control. The receipt carries no evidence payloads.
 | Live observation UTC, freshness status and reason, applied window and expiry when known | Explain Duhem's freshness decision separately from terminal completion time. Include the relevant observation times when there are several. |
 
 The receipt identity is assigned once at registration and binds the
-approved case pin, verification mapping, immutable delivery and attempt
-sequence. It stays valid without an evidence link. If no attempt exists,
+approved case pin, verification mapping, immutable invocation
+configuration, immutable delivery and attempt sequence. It stays valid
+without an evidence link. If no attempt exists,
 a missing result carries the lookup scope without an attempt identity.
 Terminal evidence, once accepted, is immutable. The read can change from
 pending to terminal, expose a later evidence conflict or change its
@@ -232,10 +243,13 @@ when the case requires them.
 | Attempt 11 passed. Attempt 12 starts for the same scope and never submits on time. | Awaiting verification while 12 is pending and an explicit timed-out gap after the deadline. A late receipt for 12 and a re-upload for 11 both leave that gap in place. |
 | The same attempt supplies two different authenticated terminal results. | Awaiting verification with an evidence conflict. |
 | The same passing live receipt is read before and after expiry. | The receipt identity and completion time match. Duhem reports the later read as stale, and Ostrom retains each observation with its own read time. |
+| A case planned for January 15 finishes with a verified pass at 00:05 UTC on January 16, within the attempt deadline. | Ostrom shows Done with the UTC completion time. The completion falls after the UTC planning cutoff. |
+| The invocation configuration changes after a receipt is issued. | The receipt still identifies the exact configuration used by its attempt. |
 
 ## Before implementation
 
-Confirm the case table, `planRef` and receipt read contract with Ostrom.
+Link the shared case table and `planRef` definition when the approved
+revision is available, and confirm the receipt read contract with Ostrom.
 The OIDC security model remains pending architecture review and approval,
 including how to verify allowed trigger and job provenance, protect token
 issuance and match the exact workflow in both submission phases. Also

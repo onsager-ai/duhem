@@ -7,74 +7,105 @@ The contract requires architecture review and approval before implementation.
 
 ## Pin the case and required checks
 
-The proposed typed `planRef` is `{repo, path, sha, caseIds}`. It names the
-product repository, a repository-relative `docs/plans/` path, the full Git
-commit and the selected case IDs. The approval must cover that exact plan pin.
-A revised pin needs its own approval match.
+The proposed versioned `planRef` explicitly names the product repository
+(`repo`), a repository-relative `docs/plans/` path, the full Git commit and
+the selected case IDs. Validate the named repository against the lane's
+configured scope before resolving the plan. The approval must cover that
+exact plan pin and its selected cases. A revised pin needs its own approval
+match.
 
-The plan contains versioned, machine-readable case rows. The following is
-an illustrative row. Naming, version representation and encoding are pending
-joint review with Ostrom.
+The plan declares the version once in the header of its machine-readable
+case table. Naming, version representation and encoding are pending joint
+review with Ostrom. This table contains one illustrative case.
 
 ```yaml
-version: plan-case/v1
-id: session-revocation
-criterion: Revoked sessions can no longer access the account.
-estimateHours: 4
-plannedDate: "2027-01-15"
-verification:
-  path: .duhem/session/duhem.yml
-  criterionId: revoked-session
-  requiredCheckIds:
-    - issue-then-revoke
-    - reject-revoked-session
-  invocationId: account-release
-# Optional for a live claim
-liveWindow:
-  maxAgeSeconds: 3600
+version: plan-cases/v1
+cases:
+  - id: session-revocation
+    criterion: Revoked sessions can no longer access the account.
+    estimateHours: 4
+    plannedDate: "2027-01-15"
+    verification:
+      path: .duhem/session/duhem.yml
+      criterionId: revoked-session
+      criterionDigest: "v1:<example digest>"
+      requiredCheckIds:
+        - issue-then-revoke
+        - reject-revoked-session
+      invocationId: account-release
+    # Optional for a live claim
+    liveWindow:
+      maxAgeSeconds: 3600
 ```
 
 The author maps the case to one criterion in a co-located Verification
-Definition (VD). The plan pins the path, criterion ID, nonempty set of
-required check IDs and reviewed invocation. At execution, the verifier
-resolves the VD, imports and any manifest context from the immutable
-delivered source revision and records the exact executed VD revision in
+Definition (VD). The plan pins the path, criterion ID, approval baseline
+(`criterionDigest`), nonempty set of required check IDs and reviewed
+invocation. At execution, the verifier resolves the VD, imports and any
+manifest context from the immutable delivered source revision and records
+the exact executed VD revision in
 the receipt. The executed criterion must include every pinned check ID,
 and any additional applicable authored checks and required gates must
 pass as well. Missing pins, unresolved imports, duplicate IDs and ambiguous
 mappings leave a gap.
 
-Check IDs establish membership. An assertion can weaken while keeping the
-same ID, so an independent reviewer compares changed checks, applicability
-rules and required gates to the approved acceptance criterion. The review
-must cover the executed revision. Any narrowing requires a Contract Delta
-that records each reduction and cites the owner's explicit approval for it
-before that reduction can be accepted. If a change requires updating the
-pinned IDs or criterion, approve the revised plan pin. A VD fix that
-preserves the plan and acceptance coverage requires independent review
-without renewed owner approval.
+The approval baseline is a versioned digest of a canonical representation
+of the resolved criterion, the pinned checks' behavior including all
+transitively used imports, and eligibility conditions that affect the
+claim, including applicability and required gates from the resolved
+invocation and manifest. Edits outside that scope leave the digest
+unchanged. Duhem computes the digest of the executed behavior by the
+same rules and records it alongside the executed VD revision.
+
+Check IDs establish membership. Independent, immutable review evidence is
+keyed by the approved case pin (including case ID) and exact executed
+digest. The lane author cannot approve their own coverage. When the
+executed digest differs from the baseline, the result is inconclusive until
+accepted independent review evidence for that pair establishes preserved
+coverage or cites explicit owner approval for the narrowing. A Contract
+Delta records each reduction and its approval. A change to the approved
+criterion or required IDs needs a revised approved plan pin. The executed
+criterion must still contain every ID in the applicable pin.
 
 ## Authorize the invocation and bind the delivery
 
-The proposed trust boundary admits a protected CI workflow or registered
-verifier identity. At start and terminal submission, Duhem validates an
-authenticated invocation credential against the authorized project,
-workflow or registered verifier, and source ref. The reviewed invocation
-identifies the allowed execution source, verification entry point,
-delivery environment and required gates. Workflow and credential custody
-must keep the protected identity out of untrusted jobs. Credential
-issuance, identity registration and transport are subject to architecture
-review. The credential and API are proposed.
+The proposed v1 accepts only GitHub Actions OpenID Connect (OIDC) tokens
+for start and terminal submission. Duhem validates the GitHub Actions
+issuer, the Duhem audience, the signature against the issuer's keys and
+the token validity times. The reviewed case invocation defines the allowed
+GitHub repository identity, including its stable repository ID, exact
+workflow file and protected default ref, allowed trigger context and
+environment when configured. It also names the verification entry point,
+required gates and authoritative delivery source.
 
-Before registration, the verifier reads an independently authoritative
-deployment record or artifact source and resolves the immutable subject.
-It binds that identity to what the invocation actually exercises, with
-evidence covering execution even if a deployment changes during the run.
-A deployed case includes the environment and immutable deployment or
-artifact identity alongside the source revision. Caller-provided expected
-delivery is used only to match the verified identity. A mutable endpoint
-or a Git SHA alone cannot establish which deployment was exercised.
-Missing or inconsistent binding leaves verification inconclusive.
+For a direct workflow, match `workflow_ref` to the exact allowed
+repository, workflow path and ref. For a reusable workflow, also match
+`job_workflow_ref` to the allowed reusable workflow's repository, path
+and ref or pinned revision. The caller still has to match the allowed
+invocation. Match the run's `ref` to the allowed default ref and verify
+that the ref is protected and the token comes from the authorized job
+context. Use verified GitHub provenance
+where the token alone cannot establish a required property. A branch
+name or caller-supplied workflow or job label provides no authority.
+Reject fork-origin runs, including base-repository triggers of fork
+work, unprotected refs, wrong workflows and jobs whose provenance cannot
+be established. Restrict OIDC issuance to trusted jobs in the allowed
+workflow. Both submissions must authorize the same case invocation and
+match the repository, workflow provenance, GitHub run ID and run attempt
+recorded at start. [GitHub Actions OIDC claims][github-oidc]
+
+The invocation names an independent deployment record or artifact source.
+Read it at registration and again before terminal submission to resolve
+the same immutable delivery identity. Record the source revision and,
+where applicable, the environment and immutable deployment or artifact
+identity. Treat caller-supplied expected delivery as a match condition.
+Tie what the run actually observes to that subject, using an immutable
+endpoint or artifact identity where available. For a mutable endpoint,
+evidence must establish which delivery served the observations and rule
+out a switch affecting them, including a change followed by a rollback
+or an alias serving another target. Equal endpoint names or equal
+deployment records at the two reads cannot establish that on their own.
+Insufficient or inconsistent binding leaves an explicit inconclusive gap.
 
 ## Register attempts before execution
 
@@ -89,16 +120,17 @@ Missing or inconsistent binding leaves verification inconclusive.
 - Duhem binds terminal evidence to the registered identity and scope.
   Identical resubmissions are idempotent. Duhem rejects conflicting
   registration inputs. Conflicting authenticated terminal evidence
-  invalidates the receipt for that attempt and exposes an explicit gap
-  without replacing the recorded evidence. A submission from an
+  makes the result inconclusive and preserves the attempt identity and
+  recorded evidence. A submission from an
   unauthorized identity cannot change the attempt.
 - Duhem uses the highest applicable sequence, independent of runner clocks,
   the VD revision of an older attempt, and terminal ingest order. An attempt
   for another delivery or invocation is outside the scope. Evidence that the
   registered attempt exercised a different target leaves a gap on that
   attempt. An earlier pass cannot replace a newer failure or gap.
-- Duhem sets a bounded deadline at registration. Until the deadline, an
-  attempt without terminal evidence is pending. At the deadline it becomes
+- The reviewed invocation sets the time bound. Duhem records the resulting
+  deadline at registration. Until the deadline, an attempt without
+  terminal evidence is pending. At the deadline it becomes
   an explicit timed-out gap. Duhem rejects terminal evidence submitted
   after an attempt times out and retains the timeout. A new authorized
   attempt can establish a new result.
@@ -128,8 +160,8 @@ may set a `liveWindow` in its approved row. For the proposed
 `maxAgeSeconds` form, each observation needed for the live claim must have a
 verified UTC timestamp at or before the UTC evaluation time and an age
 within the window. Missing, future or expired observations leave a gap.
-Observation age uses the time the subject was observed. Completion time
-is used separately when Ostrom reports when verification finished.
+Duhem makes the freshness decision at read time using when the subject
+was observed. Completion time records when verification finished.
 
 ## Read the receipt
 
@@ -143,10 +175,28 @@ control. The receipt carries no evidence payloads.
 | Content | Meaning |
 | --- | --- |
 | Contract version, plan repo/path/SHA/case ID and verification path/criterion ID/invocation ID | Match the approved case and reviewed invocation. |
-| Executed VD repository and immutable revision, delivered source revision and applicable deployment or artifact ID and environment | Identify the actual verification inputs and subject. |
-| Attempt identity and sequence, logical and applicable leaf run IDs, verifier and tool provenance, terminal completion time in UTC when available | Identify the authoritative attempt and when it finished. |
+| Executed VD repository and immutable revision, executed criterion digest, delivered source revision and applicable deployment or artifact ID and environment | Identify the actual verification inputs and subject. |
+| Immutable receipt identity for the registered attempt, attempt sequence, logical and applicable leaf run IDs, verifier and tool provenance, terminal completion time in UTC when available | Identify the authoritative attempt and when it finished. |
 | Criterion verdict, pinned and applicable check IDs with final outcomes, and applicable required gates | Explain eligibility and report absent, skipped or failed outcomes. |
-| Case result and reason, relevant UTC observation times and optional evidence reference | Return `pass`, `fail`, `inconclusive` or `missing`, with an explicit reason for gaps such as pending or timed out. |
+| Case result and reason, and optional evidence reference | Return `pass`, `fail`, `inconclusive` or `missing`, with an explicit reason for gaps such as pending or timed out. |
+| Live observation UTC, freshness status and reason, applied window and expiry when known | Explain Duhem's freshness decision separately from terminal completion time. Include the relevant observation times when there are several. |
+
+The receipt identity is assigned once at registration and binds the
+approved case pin, verification mapping, immutable delivery and attempt
+sequence. It stays valid without an evidence link. If no attempt exists,
+a missing result carries the lookup scope without an attempt identity.
+Terminal evidence, once accepted, is immutable. The read can change from
+pending to terminal, expose a later evidence conflict or change its
+freshness status as time passes.
+
+Ostrom matches the returned plan, case, invocation and delivery to its
+records. It uses Duhem's selected attempt and eligibility decision. For
+audit, Ostrom stores the receipt identity and scope alongside the
+verdict, freshness and reasons it observed and the UTC time of the read.
+This captures an immutable observation in Ostrom without copying the
+receipt or requiring a separate versioned result identity in v1. The
+receipt identity alone identifies the attempt. Re-reading it can yield a
+different view.
 
 The existing [bundle contract][bundle] and [run records][store] provide run
 and source coordinates, terminal timestamps and optional CI context.
@@ -173,21 +223,29 @@ when the case requires them.
 | Review case | Expected result |
 | --- | --- |
 | The delivered VD drops `reject-revoked-session` and everything remaining passes. | Awaiting verification with the missing pinned ID. |
+| The delivered VD retains every pinned ID, but its digest differs and no review covers the approved case pin and exact executed digest. | Awaiting verification with an unmatched criterion digest, even if every check passed. |
 | The delivered VD keeps the ID but weakens the assertion. | The ID check alone passes. Independent review requires a Contract Delta and explicit approval for the narrowing before the change can qualify. |
-| The CI credential is for the wrong ref, or an otherwise authorized attempt registered for D exercised staging D′ at the same revision. | Reject the wrong-ref start. For the registered attempt, surface a delivery mismatch and withhold a passing receipt. |
+| An OIDC token comes from fork-origin work or an unprotected ref, or names a different workflow on the default ref. | Reject the start without allocating an attempt. |
+| The terminal token authorizes the same workflow but a different GitHub run attempt. | Reject the submission without changing the registered attempt. |
+| An authorized attempt registered for D exercised staging D′ at the same revision, or the same endpoint resolved to D before and after execution but may have served D′ in between. | Awaiting verification with a delivery mismatch or insufficient binding. |
 | The criterion passes but required cleanup from a retry failed. | Confirmed incomplete with the failed gate. |
 | Attempt 11 passed. Attempt 12 starts for the same scope and never submits on time. | Awaiting verification while 12 is pending and an explicit timed-out gap after the deadline. A late receipt for 12 and a re-upload for 11 both leave that gap in place. |
 | The same attempt supplies two different authenticated terminal results. | Awaiting verification with an evidence conflict. |
+| The same passing live receipt is read before and after expiry. | The receipt identity and completion time match. Duhem reports the later read as stale, and Ostrom retains each observation with its own read time. |
 
 ## Before implementation
 
-Confirm the case row and `planRef` with Ostrom. Architecture review and
-approval must cover the protected workflow or verifier identity, credential
-scope and custody, authoritative target source and execution binding,
-attempt deadline and receipt contract before implementation can start.
+Confirm the case table, `planRef` and receipt read contract with Ostrom.
+The OIDC security model remains pending architecture review and approval,
+including how to verify allowed trigger and job provenance, protect token
+issuance and match the exact workflow in both submission phases. Also
+confirm the canonical digest inputs and encoding, authoritative target
+source and execution binding, invocation deadline and receipt contract
+before implementation starts.
 
 [bundle]: run-bundle-contract.md
 [store]: ../crates/duhem-evidence/src/store/mod.rs
 [events]: ../crates/duhem-evidence/src/event.rs
+[github-oidc]: https://docs.github.com/en/actions/reference/security/oidc
 [scope]: ../crates/duhem-summary/src/claim_scope.rs
 [spec]: duhem-spec.md#76-verdict

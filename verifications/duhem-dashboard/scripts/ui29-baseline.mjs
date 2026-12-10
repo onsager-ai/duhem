@@ -134,7 +134,7 @@ try {
   // required by UI-29 cannot bind to that link or to the Runs view selector.
   await record('overview', 'pinned shared UI-29 assertion', async () => {
     // From the existing tab, another hash navigation returns no HTTP response.
-    const helperPage = await page.context().newPage();
+    const helperPage = await browser.newPage();
     return assertAnalyticsBreakdowns(helperPage, { inventory, routes: { overview } });
   });
   console.log(JSON.stringify(findings));

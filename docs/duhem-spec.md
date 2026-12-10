@@ -1817,6 +1817,12 @@ The same navigation works on flow parameters during static substitution,
 including page-call arguments: `$params.resp['content-type']` and
 `$params.items[0]['a-b']`.
 
+The dotted step ID immediately after `$steps` or `$setup` may contain
+internal hyphens between identifier characters.
+`$steps.page-one-posts.outputs.count` and
+`$steps['page-one-posts'].outputs.count` address the same output. Use
+quoted bracket keys for hyphens in other positions, such as header names.
+
 Borrowed from Arazzo. References available in expressions:
 
 - `$inputs.<name>` — inputs to the verification run

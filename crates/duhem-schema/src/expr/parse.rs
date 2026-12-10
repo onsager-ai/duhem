@@ -80,7 +80,6 @@ fn path_parser<'src>() -> impl Parser<'src, &'src str, Path, Err<'src>> + Clone 
         )
         .map(|s: &str| s.to_string());
     let head = root
-        .clone()
         .filter(|(root, _)| matches!(root, PathRoot::Steps | PathRoot::Setup))
         .then(step_id)
         .map(|((root, _), id)| (root, Some(id)))

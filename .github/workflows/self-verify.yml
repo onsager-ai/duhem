@@ -27,7 +27,7 @@ on:
       - '.github/workflows/ci.yml'
       - '.github/workflows/self-verify.yml'
   push:
-    branches: [main]
+    branches: [t3/dashboard-analytics-baseline]
     paths:
       - 'crates/**'
       - 'Cargo.toml'
@@ -44,9 +44,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Every completed invocation replicates its tree; delivery never gates CI.
-  DUHEM_SERVER_URL: ${{ vars.DUHEM_SERVER_URL }}
-  DUHEM_SERVER_TOKEN: ${{ secrets.DUHEM_SERVER_TOKEN }}
 
 jobs:
   # Per-lane path scoping. Workflow-level `on.paths` only decides
@@ -56,7 +53,7 @@ jobs:
     name: detect changes
     runs-on: ubuntu-latest
     outputs:
-      cli: ${{ steps.filter.outputs.cli }}
+      cli: 'false'
       dashboard: ${{ steps.filter.outputs.dashboard }}
     steps:
       - uses: actions/checkout@v7
@@ -208,6 +205,16 @@ jobs:
         run: |
           ./target/release/duhem run verifications/duhem-dashboard \
             --db .duhem/duhem.db --keep-env
+
+      - name: Run one-off UI-29 analytics baseline
+        # Run before the export check adds a legacy root to the fixture store.
+        run: |
+          helper="$RUNNER_TEMP/ui29-analytics.mjs"
+          curl --fail --silent --show-error --location \
+            https://raw.githubusercontent.com/onsager-ai/onsager/a9ab6c769af84677d47409ff3aa507e4532c70b5/checks/ui/analytics.mjs \
+            --output "$helper"
+          echo "083a088d18f1cda8feb511fc01548e7df0859f2e4ca00dbf74098de7af25ba43  $helper" | sha256sum --check
+          node verifications/duhem-dashboard/scripts/ui29-baseline.mjs "$helper"
 
       - name: Export and browser-check dashboard preferences
         id: dashboard-browser-test

@@ -132,8 +132,11 @@ try {
 
   // The Runs row link above opens run evidence. The chart-level interaction
   // required by UI-29 cannot bind to that link or to the Runs view selector.
-  await record('overview', 'pinned shared UI-29 assertion', async () =>
-    assertAnalyticsBreakdowns(page, { inventory, routes: { overview } }));
+  await record('overview', 'pinned shared UI-29 assertion', async () => {
+    // From the existing tab, another hash navigation returns no HTTP response.
+    const helperPage = await page.context().newPage();
+    return assertAnalyticsBreakdowns(helperPage, { inventory, routes: { overview } });
+  });
   console.log(JSON.stringify(findings));
   if (findings.some(({ status }) => status === 'fail')) process.exitCode = 1;
 } finally {

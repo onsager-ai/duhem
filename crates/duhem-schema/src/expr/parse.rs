@@ -64,6 +64,28 @@ fn path_parser<'src>() -> impl Parser<'src, &'src str, Path, Err<'src>> + Clone 
             other => (PathRoot::Loop, Some(other.to_string())),
         });
 
+    // Only the step ID gets this dotted spelling. Other keys with
+    // hyphens still use quoted bracket navigation.
+    let hyphen_word = just('-').ignore_then(
+        any()
+            .filter(text::Char::is_ident_continue)
+            .repeated()
+            .at_least(1),
+    );
+    let step_id = just('.')
+        .ignore_then(
+            text::ident()
+                .then(hyphen_word.repeated().at_least(1))
+                .to_slice(),
+        )
+        .map(|s: &str| s.to_string());
+    let head = root
+        .clone()
+        .filter(|(root, _)| matches!(root, PathRoot::Steps | PathRoot::Setup))
+        .then(step_id)
+        .map(|((root, _), id)| (root, Some(id)))
+        .or(root);
+
     // Keep quoted-key positions so even a numeric key cannot index an array.
     let key_seg = just('.').ignore_then(ident).map(|s| (s, false));
     let index_seg = text::int(10)
@@ -82,10 +104,10 @@ fn path_parser<'src>() -> impl Parser<'src, &'src str, Path, Err<'src>> + Clone 
         .repeated()
         .collect::<Vec<_>>();
 
-    root.then(segments).map(|((root, loop_name), segments)| {
+    head.then(segments).map(|((root, leading_key), segments)| {
         let mut names = Vec::new();
         let mut quoted_keys = Vec::new();
-        if let Some(name) = loop_name {
+        if let Some(name) = leading_key {
             names.push(name);
         }
         for (name, quoted) in segments {
@@ -294,6 +316,38 @@ mod tests {
                 segments: vec!["workspace_name".into()],
             })
         );
+    }
+
+    #[test]
+    fn dotted_hyphenated_step_ids_are_equivalent_to_quoted_keys() {
+        assert_eq!(
+            p("$steps.compact-card.outputs.count > -1"),
+            p("$steps['compact-card'].outputs.count > -1")
+        );
+        assert_eq!(
+            p(
+                "!$runtime.contains($steps.page-one-posts.outputs.values, $steps.page-two-posts.outputs.values[0])"
+            ),
+            p(
+                "!$runtime.contains($steps['page-one-posts'].outputs.values, $steps['page-two-posts'].outputs.values[0])"
+            )
+        );
+        assert_eq!(
+            p("$setup.seed-2.outputs.stdout"),
+            p("$setup['seed-2'].outputs.stdout")
+        );
+    }
+
+    #[test]
+    fn dotted_hyphens_are_limited_to_step_ids() {
+        for src in [
+            "$steps.card.outputs.count - 1",
+            "$steps.card.outputs.body.content-type",
+            "$steps.card-.outputs.count",
+            "$inputs.compact-card",
+        ] {
+            assert!(parse(src).is_err(), "{src}");
+        }
     }
 
     #[test]

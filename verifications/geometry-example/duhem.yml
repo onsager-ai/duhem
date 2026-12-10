@@ -10,7 +10,7 @@ criteria:
         steps:
           - uses: ui/navigate
             with: { url: $inputs.fixture_url }
-          - id: wide
+          - id: wide-panel
             uses: ui/extract
             with: { locator: { testid: wide }, field: rect }
           - id: narrow
@@ -26,11 +26,11 @@ criteria:
             uses: ui/extract
             with: { locator: { testid: wide }, style: width }
         assertions:
-          - $steps.wide.outputs.value.width == 200
-          - $steps.wide.outputs.value.height == 50
-          - $steps.wide.outputs.value.x == 10
-          - $steps.wide.outputs.value.right == 210
-          - $steps.wide.outputs.value.scroll_y == 0
+          - $steps.wide-panel.outputs.value.width == 200
+          - $steps['wide-panel'].outputs.value.height == 50
+          - $steps.wide-panel.outputs.value.x == 10
+          - $steps.wide-panel.outputs.value.right == 210
+          - $steps.wide-panel.outputs.value.scroll_y == 0
           - $steps.narrow.outputs.value.width == 80
           - $steps.narrow.outputs.value.height == 30
           - $steps.narrow.outputs.value.width != 200

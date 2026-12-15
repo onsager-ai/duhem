@@ -243,6 +243,11 @@ Common shape (terse):
 
 Authoring rules:
 
+- A step ID can contain internal hyphens in dotted references under
+  `$steps` and `$setup`, as in `$steps.page-one-posts.outputs.count`.
+  Use `$steps['page-one-posts'].outputs.count` on versions that require
+  quoted bracket keys for hyphenated IDs.
+
 - Use quoted bracket keys for object names such as
   `$steps.r.outputs.headers['content-type']`; escape quotes as `\'` and
   backslashes as `\\`. Keys must be nonempty. `[0]` indexes an array;
